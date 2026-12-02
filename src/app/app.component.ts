@@ -1,8 +1,11 @@
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { PosnexStore } from './core/posnex-store';
 import { AuthApiService } from './core/auth-api.service';
+import { CatalogApiService } from './core/catalog-api.service';
+import { ProductResponse } from './core/catalog-api.models';
+import { Product } from './core/posnex-store';
 
 @Component({ selector:'app-root', standalone:true, imports:[RouterOutlet,RouterLink,RouterLinkActive], template:`
 @if(isWelcome()){<router-outlet />} @else {<div class="app-frame" [class.sidebar-small]="collapsed()" [class.dark-theme]="store.tenant().theme==='dark'" [class.restaurant-theme]="store.tenant().trade==='Restaurante'" [style.--tenant-primary]="store.tenant().colors.primary" [style.--tenant-secondary]="store.tenant().colors.secondary" [style.--tenant-accent]="store.tenant().colors.accent">
@@ -24,7 +27,19 @@ export class AppComponent {
   private router=inject(Router);
   activeTitle=computed(()=>this.links().find(link=>link.path===this.activePath())?.label??'Dashboard');
   lowStock=computed(()=>this.store.products().filter(p=>p.stock<=p.minStock).length);
-  constructor(public store:PosnexStore,public auth:AuthApiService){this.router.events.pipe(filter(event=>event instanceof NavigationEnd)).subscribe(event=>this.activePath.set((event as NavigationEnd).urlAfterRedirects.split(/[?#]/)[0]));}
+  constructor(public store:PosnexStore,public auth:AuthApiService,catalogApi:CatalogApiService){
+    this.router.events.pipe(filter(event=>event instanceof NavigationEnd)).subscribe(event=>this.activePath.set((event as NavigationEnd).urlAfterRedirects.split(/[?#]/)[0]));
+    effect(onCleanup=>{
+      const businessId=this.store.tenant().id;
+      if(!businessId){this.store.setProductsFromApi([]);return;}
+      const subscription=catalogApi.listProducts(businessId).subscribe({
+        next:products=>this.store.setProductsFromApi(products.map(product=>this.mapProduct(product))),
+        error:()=>this.store.setProductsFromApi([])
+      });
+      onCleanup(()=>subscription.unsubscribe());
+    });
+  }
+  private mapProduct(product:ProductResponse):Product{return{id:product.id,name:product.name,brand:product.brand,category:product.categoryName,categoryId:product.categoryId,sku:product.sku,barcode:product.barcode??'',cost:product.cost,price:product.price,stock:product.stock,minStock:product.minStock,image:product.imageUrl||'/assets/fragrance-1.svg'};}
   logout():void{this.auth.logout();this.store.clearTenant();this.router.navigateByUrl('/login');}
   toggleMobile():void{this.mobileOpen.update(value=>!value);}
   toggleSidebar():void{this.collapsed.update(value=>!value);}

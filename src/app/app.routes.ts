@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
-import { DashboardPage, OnboardingPage, InventoryPage, PosPage, SalesPage, SimplePage } from './pages/pages.component';
+import { DashboardPage, OnboardingPage, PosPage, SalesPage, SimplePage } from './pages/pages.component';
+import { InventoryPage } from './pages/inventory.component';
 import { WelcomePage } from './pages/welcome.component';
 import { RestaurantDashboardPage, RestaurantMenuPage, RestaurantOrdersPage, RestaurantPosPage, WaitersPage } from './pages/restaurant-pages.component';
 import { LoginPage } from './pages/login.component';
