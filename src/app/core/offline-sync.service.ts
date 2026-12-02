@@ -13,12 +13,18 @@ import { PosnexStore, Product, Sale } from './posnex-store';
 
 interface CatalogItemResponse {
   id: string;
+  businessId: string;
+  categoryId: string;
   name: string;
-  sku: string | null;
+  brand: string;
+  sku: string;
+  barcode: string | null;
+  cost: number;
   price: number;
-  trackStock: boolean;
   stock: number;
-  isActive: boolean;
+  minimumStock: number;
+  imageUrl: string | null;
+  isDeleted: boolean;
   updatedAt: string;
 }
 
@@ -78,7 +84,7 @@ export class OfflineSyncService {
       ]);
       if (!this.isCurrent(businessId, activation)) return;
 
-      this.store.saveProducts(catalog?.items ?? []);
+      this.store.setProductsFromApi(catalog?.items ?? []);
       this.store.saveSales(sales);
       this.applyPendingStock(catalog?.items ?? [], orders);
       this.publishOrders(orders);
@@ -124,11 +130,9 @@ export class OfflineSyncService {
         const soldQuantity = items
           .filter(item => item.productId === product.id)
           .reduce((total, item) => total + item.quantity, 0);
-        return product.trackStock === false
-          ? product
-          : { ...product, stock: product.stock - soldQuantity };
+        return { ...product, stock: product.stock - soldQuantity };
       });
-    this.store.saveProducts([...this.productsWithPendingStock(catalogItems, orders), ...localItems]);
+    this.store.setProductsFromApi([...this.productsWithPendingStock(catalogItems, orders), ...localItems]);
     this.publishOrders(orders);
     if (navigator.onLine) void this.syncNow();
   }
@@ -253,11 +257,12 @@ export class OfflineSyncService {
 
       const items = new Map((previous?.items ?? []).map(item => [item.id, item]));
       for (const item of delta.items) {
-        if (item.isActive) items.set(item.id, this.toProduct(item));
-        else items.delete(item.id);
+        if (item.isDeleted) items.delete(item.id);
+        else items.set(item.id, this.toProduct(item));
       }
 
       const catalog: CachedCatalog = {
+        ...previous,
         businessId,
         cursor: delta.cursor ?? previous?.cursor ?? null,
         items: [...items.values()]
@@ -266,7 +271,7 @@ export class OfflineSyncService {
       if (!this.isCurrent(businessId, activation)) return;
 
       const orders = await this.storage.getOrders(businessId);
-      this.store.saveProducts(this.productsWithPendingStock(catalog.items, orders));
+      this.store.setProductsFromApi(this.productsWithPendingStock(catalog.items, orders));
     } catch (error) {
       if (this.isCurrent(businessId, activation)) this.syncError.set(this.describeError(error));
     }
@@ -276,21 +281,21 @@ export class OfflineSyncService {
     return {
       id: item.id,
       name: item.name,
-      brand: '',
+      brand: item.brand,
       category: '',
-      sku: item.sku ?? '',
-      barcode: '',
-      cost: 0,
+      categoryId: item.categoryId,
+      sku: item.sku,
+      barcode: item.barcode ?? '',
+      cost: item.cost,
       price: item.price,
       stock: item.stock,
-      minStock: 0,
-      image: '/assets/fragrance-1.svg',
-      trackStock: item.trackStock
+      minStock: item.minimumStock,
+      image: item.imageUrl || '/assets/fragrance-1.svg'
     };
   }
 
   private applyPendingStock(products: Product[], orders: OfflineOrder[]): void {
-    this.store.saveProducts(this.productsWithPendingStock(products, orders));
+    this.store.setProductsFromApi(this.productsWithPendingStock(products, orders));
   }
 
   private productsWithPendingStock(products: Product[], orders: OfflineOrder[]): Product[] {
@@ -303,7 +308,6 @@ export class OfflineSyncService {
     }
 
     return products.map(product => {
-      if (!product.trackStock) return product;
       return { ...product, stock: product.stock - (quantities.get(product.id) ?? 0) };
     });
   }

@@ -1,10 +1,9 @@
 import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
-import { OfflineOrder } from './core/offline-storage.service';
-import { OfflineSyncService } from './core/offline-sync.service';
 import { PosnexStore } from './core/posnex-store';
 import { AuthApiService } from './core/auth-api.service';
+import { OfflineCatalogService } from './core/offline-catalog.service';
 
 @Component({ selector:'app-root', standalone:true, imports:[RouterOutlet,RouterLink,RouterLinkActive], template:`
 @if(isWelcome()){<router-outlet />} @else {<div class="app-frame" [class.sidebar-small]="collapsed()" [class.dark-theme]="store.tenant().theme==='dark'" [class.restaurant-theme]="store.tenant().trade==='Restaurante'" [style.--tenant-primary]="store.tenant().colors.primary" [style.--tenant-secondary]="store.tenant().colors.secondary" [style.--tenant-accent]="store.tenant().colors.accent">
@@ -12,7 +11,7 @@ import { AuthApiService } from './core/auth-api.service';
 <a class="workspace-switch" routerLink="/businesses" title="Cambiar de negocio"><span class="business-logo" [style.background]="store.tenant().colors.primary" [style.color]="store.tenant().colors.secondary">@if(store.tenant().logo){<img [src]="store.tenant().logo" alt="">} @else {{{store.tenant().name.slice(0,1)}}}</span><span class="workspace-name">{{store.tenant().name}}<small>Cambiar de negocio</small></span><i class="pi pi-sort-alt"></i></a>
 <div class="nav-label">ESPACIO DE TRABAJO</div><nav>@for (link of links(); track link.path) {<a class="nav-link" [routerLink]="link.path" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" (click)="mobileOpen.set(false)"><i class="pi {{link.icon}}"></i><span>{{link.label}}</span>@if(link.path==='inventory' && lowStock()>0){<b class="nav-count">{{lowStock()}}</b>}</a>}</nav>
 <div class="sidebar-bottom"><div class="plan-card"><div class="plan-icon"><i class="pi pi-star"></i></div><strong>Tu negocio, en orden.</strong><p>Tu espacio de trabajo está listo para operar.</p><a routerLink="/new">Crear otro negocio <i class="pi pi-arrow-up-right"></i></a></div><a class="nav-link" routerLink="/settings"><i class="pi pi-question-circle"></i><span>Ayuda y soporte</span></a></div></aside>
-<main class="main-area"><header class="topbar"><button class="icon-button mobile-menu" (click)="toggleMobile()" aria-label="Abrir menú"><i class="pi pi-bars"></i></button><button class="icon-button collapse-button" (click)="toggleSidebar()" aria-label="Contraer menú"><i class="pi pi-bars"></i></button><div class="crumb"><span>Espacio de trabajo</span><i class="pi pi-angle-right"></i><strong>{{activeTitle()}}</strong></div><div class="top-actions"><label class="search-box"><i class="pi pi-search"></i><input placeholder="Buscar en POSNEX..." aria-label="Buscar"><kbd>⌘ K</kbd></label><span class="connection" [class.offline]="!online()"><span></span> {{online()?'En línea':'Sin conexión'}}</span><button type="button" class="offline-sync" [disabled]="!online()||offlineSync.syncing()" (click)="offlineSync.syncNow()" [title]="offlineSync.syncError()||'Reintentar sincronización'" aria-live="polite"><i class="pi" [class.pi-spin]="offlineSync.syncing()" [class.pi-sync]="!offlineSync.syncing()"></i>{{offlineSync.syncing()?'Sincronizando…':offlineSync.syncError()?'Reintentar':offlineSync.pendingCount()?offlineSync.pendingCount()+' pendientes':'Al día'}}</button>@if(offlineSync.syncError()){<span class="offline-sync-error" role="status" [title]="offlineSync.syncError()"><i class="pi pi-exclamation-circle"></i> Error de sincronización</span>}@if(offlineSync.conflictCount()>0){<details class="offline-conflicts"><summary><i class="pi pi-exclamation-triangle"></i> {{offlineSync.conflictCount()}} para revisar</summary><div role="status">@for(order of offlineSync.conflicts();track order.clientRequestId){<p><strong>{{order.clientRequestId.slice(0,8)}}</strong> · {{conflictDescription(order)}}</p>}</div></details>}<span class="visually-hidden" aria-live="polite">{{offlineSync.pendingCount()}} pendientes; {{offlineSync.conflictCount()}} conflictos</span><button class="icon-button notification" aria-label="Notificaciones"><i class="pi pi-bell"></i><b></b></button><span class="top-divider"></span><span class="profile" [title]="auth.email()"><span class="avatar">{{store.tenant().owner.slice(0,1)}}</span><span class="profile-label">{{store.tenant().owner}}<small>Propietario</small></span></span><button class="icon-button" (click)="logout()" aria-label="Cerrar sesión" title="Cerrar sesión"><i class="pi pi-sign-out"></i></button></div></header><section class="page-wrap"><router-outlet /></section><footer class="footer"><span>© 2026 POSNEX</span><span>Información de tu negocio</span></footer></main></div>}`})
+<main class="main-area"><header class="topbar"><button class="icon-button mobile-menu" (click)="toggleMobile()" aria-label="Abrir menú"><i class="pi pi-bars"></i></button><button class="icon-button collapse-button" (click)="toggleSidebar()" aria-label="Contraer menú"><i class="pi pi-bars"></i></button><div class="crumb"><span>Espacio de trabajo</span><i class="pi pi-angle-right"></i><strong>{{activeTitle()}}</strong></div><div class="top-actions"><label class="search-box"><i class="pi pi-search"></i><input placeholder="Buscar en POSNEX..." aria-label="Buscar"><kbd>⌘ K</kbd></label><span class="connection" [class.offline]="!online()"><span></span> {{online()?'En línea':'Sin conexión'}}</span><button class="icon-button notification" aria-label="Notificaciones"><i class="pi pi-bell"></i><b></b></button><span class="top-divider"></span><span class="profile" [title]="auth.email()"><span class="avatar">{{store.tenant().owner.slice(0,1)}}</span><span class="profile-label">{{store.tenant().owner}}<small>Propietario</small></span></span><button class="icon-button" (click)="logout()" aria-label="Cerrar sesión" title="Cerrar sesión"><i class="pi pi-sign-out"></i></button></div></header><section class="page-wrap"><router-outlet /></section><footer class="footer"><span>© 2026 POSNEX</span><span>Información de tu negocio</span></footer></main></div>}`})
 export class AppComponent {
   collapsed=signal(false); mobileOpen=signal(false); online=signal(navigator.onLine);
   restaurantMode=computed(()=>this.store.tenant().trade==='Restaurante');
@@ -26,12 +25,18 @@ export class AppComponent {
   private router=inject(Router);
   activeTitle=computed(()=>this.links().find(link=>link.path===this.activePath())?.label??'Dashboard');
   lowStock=computed(()=>this.store.products().filter(p=>p.stock<=p.minStock).length);
-  constructor(public store:PosnexStore,public auth:AuthApiService,public offlineSync:OfflineSyncService){effect(()=>{void this.offlineSync.activateBusiness(this.store.tenant().id);});this.router.events.pipe(filter(event=>event instanceof NavigationEnd)).subscribe(event=>this.activePath.set((event as NavigationEnd).urlAfterRedirects.split(/[?#]/)[0]));}
-  conflictDescription(order:OfflineOrder):string{if(order.reason)return order.reason;const labels:Record<string,string>={price_changed:'Cambió el precio',insufficient_stock:'Existencias insuficientes',product_unavailable:'Producto no disponible',unknown_product:'Producto desconocido'};const types=order.conflicts.map(conflict=>labels[conflict.type]??conflict.type);return types.length?types.join(', '):'El servidor requiere revisar esta venta.';}
+  constructor(public store:PosnexStore,public auth:AuthApiService,private catalog:OfflineCatalogService){
+    this.router.events.pipe(filter(event=>event instanceof NavigationEnd)).subscribe(event=>this.activePath.set((event as NavigationEnd).urlAfterRedirects.split(/[?#]/)[0]));
+    effect(()=>{
+      const businessId=this.store.tenant().id;
+      if(!businessId){void this.catalog.activateBusiness('');return;}
+      void this.catalog.activateBusiness(businessId);
+    });
+  }
   logout():void{this.auth.logout();this.store.clearTenant();this.router.navigateByUrl('/login');}
   toggleMobile():void{this.mobileOpen.update(value=>!value);}
   toggleSidebar():void{this.collapsed.update(value=>!value);}
-  @HostListener('window:online') onOnline():void{this.online.set(true);void this.offlineSync.syncNow();}
+  @HostListener('window:online') onOnline():void{this.online.set(true);void this.catalog.syncNow();}
   @HostListener('window:offline') onOffline():void{this.online.set(false);}
 }
 
