@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { BusinessResponse } from './business-api.models';
 
-export interface Product { id: string; name: string; brand: string; category: string; sku: string; barcode: string; cost: number; price: number; stock: number; minStock: number; image: string; }
+export interface Product { id: string; name: string; brand: string; category: string; sku: string; barcode: string; cost: number; price: number; stock: number; minStock: number; image: string; trackStock?: boolean; }
 export interface Sale { id: string; date: string; customer: string; method: string; total: number; items: number; }
 export interface Tenant { id: string; name: string; owner: string; email: string; trade: string; subtype: string; logo?: string; colors: { primary: string; secondary: string; accent: string }; theme: 'light'|'dark'; }
 export interface MenuItem { id:string; name:string; category:string; description:string; price:number; available:boolean; }
