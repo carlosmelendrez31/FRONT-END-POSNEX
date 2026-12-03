@@ -84,3 +84,10 @@ body{min-width:0}
 .business-card-new{border-style:dashed;background:#faf9f6}.picker-status{text-align:center;color:#99958d;font-size:12px;margin:22px 0 0}.picker-error{display:flex;flex-direction:column;align-items:center;gap:12px}.picker-error .button{width:auto}
 .auth-actions{justify-content:flex-end}
 @media(max-width:640px){.account-email{display:none}.business-grid{grid-template-columns:1fr}}
+
+.chart-bars{display:flex!important;align-items:stretch!important;justify-content:space-around!important;gap:10px;padding:16px 18px 12px;min-height:150px!important}
+.chart-day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px}
+.chart-day-total{font-size:8px;color:#8d8980;white-space:nowrap}
+.chart-day-track{height:88px;width:min(32px,75%);display:flex;align-items:flex-end;border-radius:8px;background:#f1eee7;overflow:hidden}
+.chart-day-track i{display:block;width:100%;min-height:3px;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#c6a96f,#9b8050)}
+.chart-day small{font-size:8px;color:#99958d}
