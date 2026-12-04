@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { PosnexStore } from '../core/posnex-store';
+import { qrImage } from '../core/qr';
 import { CustomerOrdersApiService, describeOrderError, OrderAction } from './customer-orders-api.service';
 import { addressLine, CustomerOrder, mapUrl, money, OrderLink, OrderStatus, STAGE_LABELS } from './customer-orders.models';
 import { CustomerOrdersStore } from './customer-orders.store';
@@ -37,6 +38,7 @@ export class CustomerOrdersPage {
     const link = this.link();
     return link?.code ? link.url ?? `${location.origin}/menu/${link.code}` : '';
   });
+  readonly qr = computed(() => this.url() ? qrImage(this.url()) : null);
   readonly active = computed(() => this.store.orders().filter(order => order.status === 'pending' || order.status === 'confirmed'));
   readonly closed = computed(() => this.store.orders().filter(order => order.status === 'completed' || order.status === 'cancelled'));
 

@@ -1,6 +1,8 @@
 .link-panel { h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; } p { margin: 0 0 12px; font-size: 13px; } }
 .link-row { display: flex; gap: 8px;
   input { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid #e0dcd2; border-radius: 4px; font: inherit; font-size: 13px; } }
+.qr { display: block; width: 200px; margin-top: 14px; border: 1px solid #e0dcd2; border-radius: 8px; background: #fff; fill: #000; }
+.link-panel .qr-hint { margin: 8px 0 0; color: #6d6a62; }
 .link-actions { display: flex; gap: 14px; margin-top: 8px; .text-link { font-size: 12px; padding: 4px 0; } }
 .list-heading { margin: 24px 0 10px; font-size: 15px; font-weight: 650; }
 .order { margin-bottom: 12px; font-size: 13px; line-height: 1.5;

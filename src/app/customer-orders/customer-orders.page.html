@@ -15,6 +15,7 @@
       <button type="button" class="button button-dark" (click)="copyLink()"><i class="pi pi-copy" aria-hidden="true"></i> Copiar</button>
       <a class="button button-light" [href]="url()" target="_blank" rel="noopener">Abrir</a>
     </div>
+    @if (qr(); as qr) { <svg class="qr" role="img" aria-label="Código QR del link para pedir" shape-rendering="crispEdges" [attr.viewBox]="'0 0 ' + qr.size + ' ' + qr.size"><path [attr.d]="qr.path" /></svg> <p class="qr-hint">Tus clientes pueden escanearlo con la cámara del celular.</p> }
     <div class="link-actions">
       <button type="button" class="text-link" [disabled]="linkBusy()" (click)="createLink()">Generar otro</button>
       <button type="button" class="text-link" [disabled]="linkBusy()" (click)="deleteLink()">Desactivar</button>
