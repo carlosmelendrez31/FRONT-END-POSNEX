@@ -36,8 +36,12 @@ La sesión (access y refresh token) y el negocio activo se guardan en `sessionSt
 - `src/app/app.routes.ts`: rutas públicas y guardas para rutas operativas.
 - `src/main.ts`: configuración standalone de Router, HttpClient y service worker.
 
-## Estado de los módulos
+## Operación e instalación
 
-El alta del negocio se conecta a la API. Las vistas de inventario, ventas, pedidos, menú y meseros conservan su diseño y flujos, pero todavía no tienen endpoints en el backend; sus registros parten vacíos y los cambios operativos aún no se persisten en PostgreSQL.
+Inventario, ventas, comandas, menú y meseros usan la API y se consultan por negocio. El inventario permite preparar cambios de productos y registrar movimientos sin conexión. El POS del comercio puede guardar cobros en efectivo sin conexión cuando la sesión ya está abierta y el catálogo se cargó en ese dispositivo.
 
-La aplicación incluye manifiesto PWA y configuración de Angular Service Worker. El service worker se registra en builds de producción, no en modo desarrollo.
+En una venta sin conexión, el comprobante aparece como pendiente y el POS reserva las unidades localmente. Al volver la conexión se envían la venta, el descuento y el pago en efectivo con el mismo identificador. El historial muestra las operaciones pendientes o que requieren revisión. Tarjeta y transferencia requieren conexión.
+
+La opción **Instalar POSNEX** abre `/install`. Para probar la instalación y una recarga sin red, usa `npm run build` y sirve `dist/posnex/browser` con retorno a `index.html` para las rutas de Angular. El service worker se registra en la versión de producción.
+
+En un teléfono real se necesita una URL HTTPS. Por defecto, POSNEX consulta `/api/v1` en el mismo dominio. Si la API vive en otro dominio, completa el meta campo `posnex-api-base` en `src/index.html` antes de compilar y permite el origen HTTPS del frontend en CORS. En localhost el frontend sigue usando `http://localhost:5071/api/v1`.

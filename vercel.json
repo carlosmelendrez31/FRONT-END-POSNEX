@@ -1,0 +1,14 @@
+{
+  "framework": "angular",
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "outputDirectory": "dist/posnex/browser",
+  "routes": [
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/.*",
+      "dest": "/index.html"
+    }
+  ]
+}

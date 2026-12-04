@@ -22,6 +22,7 @@ export interface Product {
 
 export interface Sale {
   id: string;
+  clientRequestId?: string;
   date: string;
   createdAt?: string;
   status?: string;

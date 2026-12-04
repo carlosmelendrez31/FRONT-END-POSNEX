@@ -26,9 +26,21 @@ export interface OfflineOrder {
   capturedAt: string;
   customerName: string;
   items: OfflineOrderItem[];
+  cashPayment?: { amount: number; discount: number };
   status: OfflineOrderStatus;
   reason: string | null;
   conflicts: OfflineConflict[];
+}
+
+export function reservedOfflineStock(orders: OfflineOrder[]): Map<string, number> {
+  const quantities = new Map<string, number>();
+  for (const order of orders) {
+    if (order.status !== 'pending') continue;
+    for (const item of order.items) {
+      quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+    }
+  }
+  return quantities;
 }
 
 export interface CachedCatalog {
@@ -353,16 +365,42 @@ export class OfflineStorageService {
     order: OfflineOrder
   ): Promise<void> {
     const database = await this.openDatabase();
-    const transaction = database.transaction(['sales', 'orders'], 'readwrite');
+    const transaction = database.transaction(['catalogs', 'sales', 'orders'], 'readwrite');
     const completed = this.transactionCompleted(transaction);
-    transaction.objectStore('sales').put({
-      id: sale.id,
-      businessId,
-      capturedAt: order.capturedAt,
-      sale
-    } satisfies StoredSale);
-    transaction.objectStore('orders').put(order);
-    await completed;
+    const orders = transaction.objectStore('orders');
+    const catalogRequest = transaction.objectStore('catalogs').get(businessId);
+    const ordersRequest = orders.index('businessId').getAll(businessId);
+    let validationError: Error | undefined;
+
+    ordersRequest.onsuccess = () => {
+      try {
+        const catalog = catalogRequest.result as CachedCatalog | undefined;
+        const pending = (ordersRequest.result as OfflineOrder[]).filter(item => item.status === 'pending');
+        const reserved = reservedOfflineStock(pending);
+        for (const item of order.items) {
+          const product = catalog?.items.find(candidate => candidate.id === item.productId);
+          if (!product || product.isActive === false || product.price !== item.unitPrice) {
+            throw new Error('El catálogo cambió. Vuelve a agregar el producto a la venta.');
+          }
+          if (product.trackStock !== false && product.stock - (reserved.get(item.productId) ?? 0) < item.quantity) {
+            throw new Error('Las existencias locales no alcanzan para completar el cobro.');
+          }
+        }
+
+        transaction.objectStore('sales').add({
+          id: sale.id, businessId, capturedAt: order.capturedAt, sale
+        } satisfies StoredSale);
+        orders.add(order);
+      } catch (error) {
+        validationError = error instanceof Error ? error : new Error('No se pudo guardar el cobro local.');
+        transaction.abort();
+      }
+    };
+    try {
+      await completed;
+    } catch (error) {
+      throw validationError ?? error;
+    }
   }
 
   async getOrders(businessId: string): Promise<OfflineOrder[]> {

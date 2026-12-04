@@ -1,37 +1,16 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Injectable, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { computed, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api.config';
+import { OfflineCatalogService } from './offline-catalog.service';
 import {
-  CachedCatalog,
   OfflineConflict,
   OfflineOrder,
   OfflineOrderItem,
-  OfflineStorageService
+  OfflineStorageService,
+  reservedOfflineStock
 } from './offline-storage.service';
 import { PosnexStore, Product, Sale } from './posnex-store';
-
-interface CatalogItemResponse {
-  id: string;
-  businessId: string;
-  categoryId: string;
-  name: string;
-  brand: string;
-  sku: string;
-  barcode: string | null;
-  cost: number;
-  price: number;
-  stock: number;
-  minimumStock: number;
-  imageUrl: string | null;
-  isDeleted: boolean;
-  updatedAt: string;
-}
-
-interface CatalogResponse {
-  items: CatalogItemResponse[];
-  cursor: string | null;
-}
 
 interface SyncOrderResponse {
   clientRequestId: string;
@@ -40,313 +19,227 @@ interface SyncOrderResponse {
   conflicts: OfflineConflict[];
 }
 
-interface SyncOrdersResponse {
+interface CashSale {
   clientRequestId: string;
-  kind: 'sale';
-  capturedAt: string;
-  customerName: string;
+  customer: string;
+  amount: number;
+  discount: number;
   items: OfflineOrderItem[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class OfflineSyncService {
-  readonly pendingCount = signal(0);
-  readonly conflictCount = signal(0);
+  private readonly activeId = signal('');
+  private readonly orders = signal<OfflineOrder[]>([]);
+  private readonly savedSales = signal<Sale[]>([]);
+  private activation?: Promise<void>;
+  private syncTask?: Promise<void>;
+
+  readonly online = signal(navigator.onLine);
+  readonly pendingCount = computed(() => this.orders().filter(order => order.status === 'pending').length);
+  readonly conflicts = computed(() =>
+    this.orders().filter(order => order.status === 'conflict' || order.status === 'rejected'));
+  readonly reserved = computed(() => reservedOfflineStock(this.orders()));
   readonly syncing = signal(false);
   readonly syncError = signal('');
-  readonly conflicts = signal<OfflineOrder[]>([]);
+  readonly lastSync = signal(0);
 
-  private activeBusinessId = '';
-  private loadedBusinessId = '';
-  private activation = 0;
-  private syncTask?: Promise<void>;
+  readonly localSales = computed(() => {
+    const orders = new Map(this.orders().map(order => [order.clientRequestId, order]));
+    return this.savedSales().map(sale => {
+      const order = sale.clientRequestId && orders.get(sale.clientRequestId);
+      const status = order ? order.status : 'pending';
+      return { ...sale, status: status === 'synced' ? 'completed' : status };
+    });
+  });
 
   constructor(
     private readonly http: HttpClient,
     private readonly storage: OfflineStorageService,
+    private readonly catalog: OfflineCatalogService,
     private readonly store: PosnexStore
   ) {}
 
-  async activateBusiness(businessId: string): Promise<void> {
-    if (businessId === this.activeBusinessId && this.loadedBusinessId === businessId) return;
+  activateBusiness(businessId: string): Promise<void> {
+    if (businessId === this.activeId() && this.activation) return this.activation;
 
-    const activation = ++this.activation;
-    this.activeBusinessId = businessId;
-    this.loadedBusinessId = '';
-    this.resetStatus();
-    if (!businessId) return;
+    this.activeId.set(businessId);
+    this.orders.set([]);
+    this.savedSales.set([]);
+    this.syncError.set('');
+    this.syncing.set(false);
+    const activation = businessId ? this.readLocal(businessId) : Promise.resolve();
+    this.activation = activation;
+    return activation;
+  }
 
+  async readLocal(businessId: string): Promise<void> {
     try {
-      const [catalog, sales, orders] = await Promise.all([
-        this.storage.getCatalog(businessId),
-        this.storage.getSales(businessId),
-        this.storage.getOrders(businessId)
+      const [orders, sales] = await Promise.all([
+        this.storage.getOrders(businessId),
+        this.storage.getSales(businessId)
       ]);
-      if (!this.isCurrent(businessId, activation)) return;
-
-      this.store.setProductsFromApi(catalog?.items ?? []);
-      this.store.saveSales(sales);
-      this.applyPendingStock(catalog?.items ?? [], orders);
-      this.publishOrders(orders);
-      this.loadedBusinessId = businessId;
-
-      if (navigator.onLine) await this.syncNow();
+      if (!this.isCurrent(businessId)) return;
+      this.orders.set(orders);
+      this.savedSales.set(sales);
     } catch (error) {
-      if (this.isCurrent(businessId, activation)) {
-        this.syncError.set(this.describeError(error));
-      }
+      if (this.isCurrent(businessId)) this.syncError.set(this.describeError(error));
     }
   }
 
-  async enqueueSale(sale: Sale, items: OfflineOrderItem[]): Promise<void> {
-    const businessId = this.activeBusinessId;
-    if (!businessId || this.loadedBusinessId !== businessId) {
-      throw new Error('No se pudo identificar el negocio activo para guardar la venta.');
+  availableStock(product: Product): number {
+    return Math.max(0, product.stock - (this.reserved().get(product.id) ?? 0));
+  }
+
+  async enqueueCashSale(businessId: string, request: CashSale): Promise<Sale> {
+    if (!this.isCurrent(businessId) || this.store.tenant().trade === 'Restaurante') {
+      throw new Error('Selecciona el comercio donde se recibió el efectivo.');
+    }
+    if (request.items.length > 100 || request.items.some(item =>
+      item.productId.startsWith('offline:') || item.quantity > 1_000 || item.unitPrice > 99_999.99)) {
+      throw new Error('El cobro offline solo admite productos sincronizados y dentro de los límites del POS.');
     }
 
+    const capturedAt = new Date().toISOString();
     const order: OfflineOrder = {
-      clientRequestId: crypto.randomUUID(),
+      clientRequestId: request.clientRequestId,
       businessId,
-      capturedAt: new Date().toISOString(),
-      customerName: sale.customer,
-      items,
+      capturedAt,
+      customerName: request.customer,
+      items: request.items,
+      cashPayment: { amount: request.amount, discount: request.discount },
       status: 'pending',
       reason: null,
       conflicts: []
     };
+    const sale: Sale = {
+      id: 'OFF-' + request.clientRequestId.replaceAll('-', ''),
+      clientRequestId: request.clientRequestId,
+      date: new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(capturedAt)),
+      createdAt: capturedAt,
+      status: 'pending',
+      customer: request.customer,
+      method: 'Efectivo',
+      total: request.amount,
+      items: request.items.reduce((total, item) => total + item.quantity, 0)
+    };
 
     await this.storage.saveSaleAndOrder(businessId, sale, order);
-    if (this.activeBusinessId !== businessId) return;
-    this.store.addSale(sale);
-    const [orders, catalog] = await Promise.all([
-      this.storage.getOrders(businessId),
-      this.storage.getCatalog(businessId)
-    ]);
-    const catalogItems = catalog?.items ?? [];
-    const catalogIds = new Set(catalogItems.map(product => product.id));
-    const localItems = this.store.products()
-      .filter(product => !catalogIds.has(product.id))
-      .map(product => {
-        const soldQuantity = items
-          .filter(item => item.productId === product.id)
-          .reduce((total, item) => total + item.quantity, 0);
-        return { ...product, stock: product.stock - soldQuantity };
-      });
-    this.store.setProductsFromApi([...this.productsWithPendingStock(catalogItems, orders), ...localItems]);
-    this.publishOrders(orders);
-    if (navigator.onLine) void this.syncNow();
+    await this.readLocal(businessId);
+    return sale;
+  }
+
+  setConnected(online: boolean): void {
+    this.online.set(online);
   }
 
   async syncNow(): Promise<void> {
-    const businessId = this.activeBusinessId;
-    const activation = this.activation;
-    if (!businessId || this.loadedBusinessId !== businessId || !navigator.onLine) return;
-
-    if (this.syncTask) {
-      await this.syncTask;
-      if (this.activeBusinessId !== businessId || !navigator.onLine) return;
+    const businessId = this.activeId();
+    if (!this.isCurrent(businessId)) return;
+    if (!navigator.onLine) {
+      if (this.pendingCount()) this.syncError.set('Los cobros se sincronizarán cuando el dispositivo vuelva a tener conexión.');
+      return;
     }
 
-    const task = this.runSync(businessId, activation);
+    // Wait for an existing request and recheck the currently selected business.
+    while (this.syncTask) {
+      await this.syncTask;
+      if (!this.isCurrent(businessId)) return;
+    if (!navigator.onLine) {
+      if (this.pendingCount()) this.syncError.set('Conéctate a internet para sincronizar los cobros.');
+      return;
+    }
+    }
+
+    const task = this.runSync(businessId);
     this.syncTask = task;
     try {
       await task;
     } finally {
       if (this.syncTask === task) this.syncTask = undefined;
-      if (this.activeBusinessId !== businessId && this.loadedBusinessId === this.activeBusinessId && navigator.onLine) {
-        void this.syncNow();
-      }
     }
   }
 
-  private async runSync(businessId: string, activation: number): Promise<void> {
+  private async runSync(businessId: string): Promise<void> {
     this.syncError.set('');
     this.syncing.set(true);
     try {
-      await this.refreshCatalog(businessId, activation);
-      if (!this.isCurrent(businessId, activation)) return;
+      const pending = (await this.storage.getOrders(businessId)).filter(order => order.status === 'pending');
+      if (!pending.length || !this.isCurrent(businessId)) return;
 
-      const orders = await this.storage.getOrders(businessId);
-      const pending = orders.filter(order => order.status === 'pending');
-      this.publishOrders(orders);
+      // Apply inventory adjustments captured on this device before sending its sales.
+      await this.catalog.syncNow(businessId);
       for (let offset = 0; offset < pending.length; offset += 50) {
-        if (!this.isCurrent(businessId, activation) || !navigator.onLine) return;
-        await this.syncBatch(businessId, activation, pending.slice(offset, offset + 50));
+        if (!this.isCurrent(businessId) || !navigator.onLine) return;
+        await this.syncBatch(businessId, pending.slice(offset, offset + 50));
       }
 
-      if (this.isCurrent(businessId, activation) && navigator.onLine) {
-        await this.refreshCatalog(businessId, activation);
+      if (this.isCurrent(businessId)) {
+        this.online.set(true);
+        await this.catalog.syncNow(businessId);
+        this.setConnected(true);
       }
     } catch (error) {
-      if (this.isCurrent(businessId, activation)) this.syncError.set(this.describeError(error));
+      if (this.isCurrent(businessId)) this.syncError.set(this.describeError(error));
     } finally {
-      if (this.isCurrent(businessId, activation)) this.syncing.set(false);
+      if (this.isCurrent(businessId)) {
+        await this.readLocal(businessId);
+        this.lastSync.update(version => version + 1);
+        this.syncing.set(false);
+      }
     }
   }
 
-  private async syncBatch(
-    businessId: string,
-    activation: number,
-    orders: OfflineOrder[]
-  ): Promise<void> {
-    const url = `${API_BASE_URL}/businesses/${businessId}/sync/orders`;
-    const request: { orders: SyncOrdersResponse[] } = {
-      orders: orders.map(order => ({
-        clientRequestId: order.clientRequestId,
-        kind: 'sale',
-        capturedAt: order.capturedAt,
-        customerName: order.customerName,
-        items: order.items
-      }))
-    };
-    const response = await firstValueFrom(
-      this.http.post<SyncOrderResponse[]>(url, request)
-    );
-    if (!this.isCurrent(businessId, activation)) return;
+  private async syncBatch(businessId: string, orders: OfflineOrder[]): Promise<void> {
+    const response = await firstValueFrom(this.http.post<SyncOrderResponse[]>(
+      API_BASE_URL + '/businesses/' + businessId + '/sync/orders',
+      {
+        orders: orders.map(order => ({
+          clientRequestId: order.clientRequestId,
+          kind: 'sale',
+          capturedAt: order.capturedAt,
+          customerName: order.customerName,
+          items: order.items,
+          cashPayment: order.cashPayment
+        }))
+      }
+    ));
 
     const results = new Map(response.map(result => [result.clientRequestId, result]));
     const updates: OfflineOrder[] = [];
-    let incomplete = false;
     for (const order of orders) {
       const result = results.get(order.clientRequestId);
-      if (!result) {
-        incomplete = true;
-        continue;
-      }
+      if (!result) continue;
 
-      if (result.status === 'created' || result.status === 'duplicate') {
-        updates.push({ ...order, status: 'synced', reason: null, conflicts: [] });
-      } else if (result.status === 'conflict') {
-        updates.push({
-          ...order,
-          status: 'conflict',
-          reason: null,
-          conflicts: result.conflicts ?? []
-        });
-      } else if (result.status === 'rejected') {
-        updates.push({
-          ...order,
-          status: 'rejected',
-          reason: this.describeRejection(result.reason),
-          conflicts: result.conflicts ?? []
-        });
-      } else {
-        incomplete = true;
-      }
+      const status = result.status === 'created' || result.status === 'duplicate' ? 'synced' : result.status;
+      if (status !== 'synced' && status !== 'conflict' && status !== 'rejected') continue;
+      updates.push({
+        ...order,
+        status,
+        reason: result.reason === 'unknown_product'
+          ? 'La venta contiene un producto de otro negocio o que ya no existe.'
+          : result.reason,
+        conflicts: result.conflicts ?? []
+      });
     }
 
+    // Confirmations belong to the captured business even if the operator has navigated away.
     await this.storage.updateOrders(updates);
-    if (!this.isCurrent(businessId, activation)) return;
-    this.publishOrders(await this.storage.getOrders(businessId));
-    if (incomplete) {
-      this.syncError.set('El servidor no confirmó todas las operaciones; las no confirmadas siguen pendientes.');
+    if (updates.length !== orders.length) {
+      throw new Error('Algunos cobros siguen pendientes porque el servidor no confirmó su recepción.');
     }
   }
 
-  private async refreshCatalog(businessId: string, activation: number): Promise<void> {
-    if (!navigator.onLine) return;
-
-    try {
-      const previous = await this.storage.getCatalog(businessId);
-      const baseUrl = `${API_BASE_URL}/businesses/${businessId}/catalog`;
-      const options = previous?.cursor
-        ? { params: new HttpParams().set('since', previous.cursor) }
-        : {};
-      const delta = await firstValueFrom(this.http.get<CatalogResponse>(baseUrl, options));
-      if (!this.isCurrent(businessId, activation)) return;
-
-      const items = new Map((previous?.items ?? []).map(item => [item.id, item]));
-      for (const item of delta.items) {
-        if (item.isDeleted) items.delete(item.id);
-        else items.set(item.id, this.toProduct(item));
-      }
-
-      const catalog: CachedCatalog = {
-        ...previous,
-        businessId,
-        cursor: delta.cursor ?? previous?.cursor ?? null,
-        items: [...items.values()]
-      };
-      await this.storage.saveCatalog(catalog);
-      if (!this.isCurrent(businessId, activation)) return;
-
-      const orders = await this.storage.getOrders(businessId);
-      this.store.setProductsFromApi(this.productsWithPendingStock(catalog.items, orders));
-    } catch (error) {
-      if (this.isCurrent(businessId, activation)) this.syncError.set(this.describeError(error));
-    }
-  }
-
-  private toProduct(item: CatalogItemResponse): Product {
-    return {
-      id: item.id,
-      name: item.name,
-      brand: item.brand,
-      category: '',
-      categoryId: item.categoryId,
-      sku: item.sku,
-      barcode: item.barcode ?? '',
-      cost: item.cost,
-      price: item.price,
-      stock: item.stock,
-      minStock: item.minimumStock,
-      image: item.imageUrl || '/assets/fragrance-1.svg'
-    };
-  }
-
-  private applyPendingStock(products: Product[], orders: OfflineOrder[]): void {
-    this.store.setProductsFromApi(this.productsWithPendingStock(products, orders));
-  }
-
-  private productsWithPendingStock(products: Product[], orders: OfflineOrder[]): Product[] {
-    const quantities = new Map<string, number>();
-    for (const order of orders) {
-      if (order.status !== 'pending') continue;
-      for (const item of order.items) {
-        quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
-      }
-    }
-
-    return products.map(product => {
-      return { ...product, stock: product.stock - (quantities.get(product.id) ?? 0) };
-    });
-  }
-
-  private publishOrders(orders: OfflineOrder[]): void {
-    this.pendingCount.set(orders.filter(order => order.status === 'pending').length);
-    const conflicts = orders.filter(order => order.status === 'conflict' || order.status === 'rejected');
-    this.conflicts.set(conflicts);
-    this.conflictCount.set(conflicts.length);
-  }
-
-  private isCurrent(businessId: string, activation: number): boolean {
-    return this.activeBusinessId === businessId && this.activation === activation;
-  }
-
-  private resetStatus(): void {
-    this.pendingCount.set(0);
-    this.conflictCount.set(0);
-    this.syncing.set(false);
-    this.syncError.set('');
-    this.conflicts.set([]);
+  private isCurrent(businessId: string): boolean {
+    return !!businessId && this.activeId() === businessId && this.store.tenant().id === businessId;
   }
 
   private describeError(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 0) return 'No se pudo conectar; los datos locales se conservaron.';
-      if (error.status === 401) return 'La sesión debe renovarse antes de sincronizar.';
-      if (error.status === 404) return 'No se encontró el negocio o no tienes acceso para sincronizarlo.';
-      return `Falló la comunicación con el servidor (HTTP ${error.status}); las operaciones siguen guardadas.`;
+      if (error.status === 0) return 'Sin acceso a la API. Los cobros locales siguen guardados.';
+      if (error.status === 401 || error.status === 404) return 'Inicia sesión y abre el comercio para sincronizar sus cobros.';
+      return 'La API no pudo sincronizar los cobros. Intenta de nuevo.';
     }
-    return error instanceof Error
-      ? error.message
-      : 'Falló el almacenamiento local o la sincronización; revisa la conexión y vuelve a intentar.';
-  }
-
-  private describeRejection(reason: string | null): string {
-    if (reason === 'unknown_product') {
-      return 'Uno o más productos no están registrados en el catálogo del servidor.';
-    }
-    return 'El servidor rechazó esta operación. Revisa los productos y los datos de la venta.';
+    return error instanceof Error ? error.message : 'No se pudo acceder a los cobros guardados.';
   }
 }

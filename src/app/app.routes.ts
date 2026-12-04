@@ -4,6 +4,7 @@ import { DashboardPage, OnboardingPage, PosPage, SalesPage, SimplePage } from '.
 import { InventoryPage } from './pages/inventory.component';
 import { WelcomePage } from './pages/welcome.component';
 import { RestaurantDashboardPage, RestaurantMenuPage, RestaurantOrdersPage, RestaurantPosPage, WaitersPage } from './pages/restaurant-pages.component';
+import { InstallPage } from './pages/install.component';
 import { LoginPage } from './pages/login.component';
 import { BusinessesPage } from './pages/businesses.component';
 import { PosnexStore } from './core/posnex-store';
@@ -22,6 +23,7 @@ const requireBusiness: CanActivateFn = () => {
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'businesses' },
+  { path: 'install', component: InstallPage },
   { path: 'login', component: LoginPage, canActivate: [requireGuest] },
   { path: 'businesses', component: BusinessesPage, canActivate: [requireAuth] },
   { path: 'new', component: WelcomePage, canActivate: [requireAuth] },

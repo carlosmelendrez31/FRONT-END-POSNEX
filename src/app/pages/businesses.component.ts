@@ -17,7 +17,7 @@ import { PosnexStore } from '../core/posnex-store';
 </div>
 @if(!businesses().length){<p class="picker-status">Todavía no tienes negocios registrados en esta cuenta.</p>}}
 </section>
-<footer class="welcome-footer"><span><i class="pi pi-shield"></i> POSNEX para tu negocio</span><span>Solo ves los negocios de tu cuenta.</span><span>© 2026 POSNEX</span></footer></main>`})
+<footer class="welcome-footer"><span><i class="pi pi-shield"></i> POSNEX para tu negocio</span><span>Solo ves los negocios de tu cuenta.</span><a class="text-link" routerLink="/install"><i class="pi pi-download" aria-hidden="true"></i> Instalar POSNEX</a></footer></main>`})
 export class BusinessesPage implements OnInit {
   businesses=signal<BusinessResponse[]>([]); loading=signal(true); errorMessage=signal('');
   constructor(public auth:AuthApiService,public store:PosnexStore,private api:BusinessApiService,private router:Router){}
@@ -26,7 +26,7 @@ export class BusinessesPage implements OnInit {
     this.loading.set(true);this.errorMessage.set('');
     this.api.list().subscribe({
       next:items=>{this.businesses.set(items);this.loading.set(false);},
-      error:error=>{this.loading.set(false);this.errorMessage.set(error instanceof HttpErrorResponse&&error.status===0?'No se pudo conectar con la API. Verifica que el backend esté activo en localhost:5071.':'No pudimos cargar tus negocios.');}
+      error:error=>{this.loading.set(false);this.errorMessage.set(error instanceof HttpErrorResponse&&error.status===0?'No se pudo conectar con la API. Revisa la conexión y vuelve a intentar.':'No pudimos cargar tus negocios.');}
     });
   }
   open(business:BusinessResponse):void{

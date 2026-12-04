@@ -1,5 +1,5 @@
 
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -7,9 +7,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthApiService } from '../core/auth-api.service';
 import { BusinessApiService } from '../core/business-api.service';
 import { ProductApiService } from '../core/product-api.service';
-import {
-  ProductResponse
-} from '../core/product-api.models';
+import { OfflineCatalogService } from '../core/offline-catalog.service';
+import { OfflineSyncService } from '../core/offline-sync.service';
+import { OfflineSalesStatus } from './offline-sales-status.component';
 import { PosnexStore, Product, Sale } from '../core/posnex-store';
 import { SalesApiService } from '../core/sales-api.service';
 import {
@@ -237,7 +237,7 @@ export class DashboardPage {
               timeStyle: 'short'
             }).format(new Date(sale.createdAt)),
             createdAt: sale.createdAt,
-            status: sale.status,
+            status: sale.hasConflict ? 'conflict' : sale.status,
             customer: sale.customerName || 'Público general',
             method,
             total: sale.total,
@@ -303,6 +303,8 @@ export class DashboardPage {
   saleStatusLabel(status?: string): string {
     return status === 'completed' ? 'Completada' :
       status === 'confirmed' ? 'Confirmada' :
+      status === 'pending' ? 'Pendiente de sincronizar' :
+      status === 'conflict' || status === 'rejected' ? 'Requiere revisión' :
       status === 'cancelled' ? 'Cancelada' : (status || 'Desconocido');
   }
 
@@ -317,7 +319,7 @@ export class DashboardPage {
 
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, OfflineSalesStatus],
   template: `
 <div class="page-head">
   <div>
@@ -325,13 +327,14 @@ export class DashboardPage {
     <h1>Punto de venta</h1>
     <p class="page-subtitle">Selecciona productos para iniciar una nueva venta.</p>
   </div>
-  <span class="pos-status"><i class="pi pi-circle-fill"></i> Caja abierta</span>
+  <span class="pos-status"><i class="pi pi-circle-fill"></i> {{offline.online() ? "Caja abierta" : "Modo sin conexión"}}</span>
 </div>
 
 @if(errorMessage()) {
   <div class="api-error" role="alert">{{errorMessage()}}</div>
 }
 
+<app-offline-sales-status />
 <div class="pos-layout">
   <section class="panel pos-products">
     <div class="pos-toolbar">
@@ -350,10 +353,10 @@ export class DashboardPage {
     } @else {
       <div class="pos-product-grid">
         @for(p of filtered();track p.id) {
-          <button class="pos-product" [disabled]="p.trackStock!==false&&p.stock<1" (click)="add(p)">
+          <button class="pos-product" [disabled]="p.trackStock!==false&&offline.availableStock(p)<1" (click)="add(p)">
             <div class="pos-product-image">
               <img [src]="p.image" [alt]="p.name">
-              <span>{{p.trackStock===false ? "Sin límite de stock" : p.stock + " disponibles"}}</span>
+              <span>{{p.trackStock===false ? "Sin límite de stock" : offline.availableStock(p) + " disponibles"}}</span>
               <b><i class="pi pi-plus"></i></b>
             </div>
             <span class="pos-product-brand">{{p.brand}}</span>
@@ -411,10 +414,12 @@ export class DashboardPage {
     </div>
 
     <label class="field-label">MÉTODO DE PAGO
-      <select [(ngModel)]="method">
+      <select [ngModel]="offline.online() ? method : 'Efectivo'" (ngModelChange)="method=$event">
         <option>Efectivo</option>
-        <option>Tarjeta</option>
-        <option>Transferencia</option>
+        @if(offline.online()) {
+          <option>Tarjeta</option>
+          <option>Transferencia</option>
+        }
       </select>
     </label>
 
@@ -430,12 +435,14 @@ export class DashboardPage {
     </div>
 
     <button class="button button-dark checkout-button"
-      [disabled]="cart().length===0 || saving() || loading()"
+      [disabled]="cart().length===0 || saving() || loading() || offline.syncing()"
       (click)="checkout()">
       {{saving()?'Registrando venta...':'Cobrar '+money(total())}}
       <i class="pi pi-arrow-right"></i>
     </button>
-    <p class="secure-note"><i class="pi pi-lock"></i> Venta registrada de forma segura en POSNEX.</p>
+    @if(!offline.online()) {
+      <p class="secure-note">Solo efectivo. El cobro se guarda en este dispositivo.</p>
+    }
   </aside>
 </div>
 
@@ -444,7 +451,10 @@ export class DashboardPage {
     <div class="modal-card receipt-card">
       <span class="receipt-check"><i class="pi pi-check"></i></span>
       <span class="eyebrow">RESUMEN DE VENTA</span>
-      <h2>Venta completada</h2>
+      <h2>{{receipt()!.status === 'pending' ? 'Cobrado en efectivo' : 'Venta completada'}}</h2>
+      @if(receipt()!.status === 'pending') {
+        <p class="offline-sales-note" role="status">Pendiente de sincronizar</p>
+      }
       <p class="page-subtitle">Comprobante {{receipt()!.id}} · {{receipt()!.date}}</p>
       <div class="receipt-total">
         <span>Total cobrado</span>
@@ -481,13 +491,14 @@ export class PosPage {
     this.store.products().filter(p =>
       (`${p.name} ${p.brand}`.toLowerCase().includes(this.query.toLowerCase())) &&
       (!this.category || p.category === this.category) &&
-      (p.trackStock === false || p.stock > 0) &&
+      !p.id.startsWith('offline:') &&
+      (p.trackStock === false || this.offline.availableStock(p) > 0) &&
       p.isActive !== false
     )
   );
 
   subtotal = computed(() =>
-    this.cart().reduce((n, x) => n + x.product.price * x.quantity, 0)
+    this.cart().reduce((cents, x) => cents + Math.round(x.product.price * 100) * x.quantity, 0) / 100
   );
 
   validDiscount = computed(() => {
@@ -497,7 +508,7 @@ export class PosPage {
   });
 
   total = computed(() =>
-    Math.max(0, this.subtotal() - this.validDiscount())
+    Math.max(0, Math.round((this.subtotal() - this.validDiscount()) * 100)) / 100
   );
 
   setDiscountPercentage(value: number): void {
@@ -507,10 +518,11 @@ export class PosPage {
   constructor(
     public store: PosnexStore,
     private salesApi: SalesApiService,
-    private productApi: ProductApiService
+    private catalog: OfflineCatalogService,
+    public offline: OfflineSyncService
   ) {
     this.businessId = this.store.tenant().id;
-    this.loadProducts();
+    void this.loadProducts();
   }
 
   money(n: number): string {
@@ -521,46 +533,23 @@ export class PosPage {
     }).format(n);
   }
 
-  loadProducts(): void {
+  async loadProducts(): Promise<void> {
     this.loading.set(true);
     this.errorMessage.set('');
-
-    this.productApi.list(this.businessId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: products => {
-        this.store.saveProducts(products.map(p => this.mapProduct(p)));
-        this.loading.set(false);
-      },
-      error: error => {
-        this.loading.set(false);
-        this.errorMessage.set(this.getErrorMessage(error));
-      }
-    });
-  }
-
-  private mapProduct(p: ProductResponse): Product {
-    return {
-      id: p.id,
-      categoryId: p.categoryId,
-      name: p.name,
-      brand: p.brand,
-      category: p.categoryName,
-      sku: p.sku,
-      barcode: p.barcode ?? '',
-      cost: p.cost,
-      price: p.price,
-      stock: p.stock,
-      minStock: p.minimumStock,
-      trackStock: p.trackStock,
-      isActive: p.isActive,
-      image: p.imageUrl || '/assets/fragrance-1.svg',
-      imageUrl: p.imageUrl
-    };
+    try {
+      await this.offline.activateBusiness(this.businessId);
+      await this.catalog.loadInventory(this.businessId);
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.errorMessage.set(this.getErrorMessage(error));
+    } finally {
+      if (!this.destroyRef.destroyed) this.loading.set(false);
+    }
   }
 
   add(p: Product): void {
     const current = this.cart().find(x => x.product.id === p.id);
 
-    if (p.trackStock !== false && (current?.quantity ?? 0) >= p.stock) return;
+    if (p.trackStock !== false && (current?.quantity ?? 0) >= this.offline.availableStock(p)) return;
 
     this.cart.update(items =>
       current
@@ -578,7 +567,7 @@ export class PosPage {
       items
         .map(x =>
           x.product.id === p.id
-            ? { ...x, quantity: Math.min(p.trackStock === false ? Number.MAX_SAFE_INTEGER : p.stock, x.quantity + n) }
+            ? { ...x, quantity: Math.min(p.trackStock === false ? Number.MAX_SAFE_INTEGER : this.offline.availableStock(p), x.quantity + n) }
             : x
         )
         .filter(x => x.quantity > 0)
@@ -586,7 +575,7 @@ export class PosPage {
   }
 
   checkout(): void {
-    if (!this.cart().length || this.saving()) return;
+    if (!this.cart().length || this.saving() || this.offline.syncing()) return;
 
     if (this.total() <= 0) {
       this.errorMessage.set('El total de la venta debe ser mayor que cero.');
@@ -594,7 +583,7 @@ export class PosPage {
     }
 
     const paymentMethod: 'cash' | 'card' | 'transfer' =
-      this.method === 'Tarjeta'
+      !this.offline.online() ? 'cash' : this.method === 'Tarjeta'
         ? 'card'
         : this.method === 'Transferencia'
           ? 'transfer'
@@ -621,25 +610,66 @@ export class PosPage {
     this.saving.set(true);
     this.errorMessage.set('');
 
+    const pricedItems = this.cart().map(({ product, quantity }) => ({
+      productId: product.id,
+      unitPrice: product.price,
+      quantity
+    }));
+    const saveOffline = () => this.saveCashOffline(request, pricedItems);
+    if (!this.offline.online()) {
+      void saveOffline();
+      return;
+    }
+
     this.salesApi.create(this.businessId, request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
         const sale = this.mapSale(response);
-
         this.store.addSale(sale);
-        this.receipt.set(sale);
-        this.cart.set([]);
-        this.discount.set(0);
-        this.customer = 'Público general';
-        this.method = 'Efectivo';
-        this.saving.set(false);
-
-        this.loadProducts();
+        this.showReceipt(sale);
+        void this.loadProducts();
       },
       error: error => {
+        if (paymentMethod === 'cash' && error instanceof HttpErrorResponse && error.status === 0) {
+          // Reuse the online request ID in case the server saved it before the connection dropped.
+          this.offline.setConnected(false);
+          void saveOffline();
+          return;
+        }
         this.saving.set(false);
         this.errorMessage.set(this.getErrorMessage(error));
       }
     });
+  }
+
+  private async saveCashOffline(
+    request: CreateSaleRequest,
+    items: { productId: string; unitPrice: number; quantity: number }[]
+  ): Promise<void> {
+    try {
+      const sale = await this.offline.enqueueCashSale(this.businessId, {
+        clientRequestId: request.clientRequestId,
+        customer: request.customerName ?? 'Público general',
+        amount: request.payments[0].amount,
+        discount: request.discount,
+        items
+      });
+      if (!this.destroyRef.destroyed) this.showReceipt(sale);
+    } catch (error) {
+      if (!this.destroyRef.destroyed) {
+        this.saving.set(false);
+        this.errorMessage.set(this.getErrorMessage(error));
+      }
+      void this.offline.readLocal(this.businessId);
+    }
+  }
+
+  private showReceipt(sale: Sale): void {
+    this.receipt.set(sale);
+    this.cart.set([]);
+    this.discount.set(0);
+    this.customer = 'Público general';
+    this.method = 'Efectivo';
+    this.saving.set(false);
   }
 
   private mapSale(response: SaleResponse): Sale {
@@ -659,7 +689,8 @@ export class PosPage {
         timeStyle: 'short'
       }).format(new Date(response.createdAt)),
       createdAt: response.createdAt,
-      status: response.status,
+      status: response.hasConflict ? 'conflict' : response.status,
+      clientRequestId: response.clientRequestId,
       customer: response.customerName || 'Público general',
       method,
       total: response.total,
@@ -700,13 +731,14 @@ export class PosPage {
       return `Error ${error.status}: no se pudo registrar la venta.`;
     }
 
+    if (error instanceof Error) return error.message;
     return 'Ocurrió un error inesperado al registrar la venta.';
   }
 }
 
 @Component({
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, OfflineSalesStatus],
   template: `
 <div class="page-head">
   <div>
@@ -717,6 +749,7 @@ export class PosPage {
   <a routerLink="/pos" class="button button-dark"><i class="pi pi-plus"></i> Nueva venta</a>
 </div>
 
+<app-offline-sales-status />
 @if(errorMessage()) {
   <div class="api-error" role="alert">{{errorMessage()}}</div>
 }
@@ -775,7 +808,13 @@ export class PosPage {
 })
 export class SalesPage {
   private readonly destroyRef = inject(DestroyRef);
-  sales = signal<Sale[]>([]);
+  private readonly remoteSales = signal<Sale[]>([]);
+  readonly sales = computed(() => {
+    const remote = this.remoteSales();
+    const received = new Set(remote.map(sale => sale.clientRequestId));
+    return [...this.offline.localSales().filter(sale => !received.has(sale.clientRequestId)), ...remote]
+      .sort((left, right) => (right.createdAt ?? '').localeCompare(left.createdAt ?? ''));
+  });
   loading = signal(false);
   errorMessage = signal('');
 
@@ -795,20 +834,25 @@ export class SalesPage {
 
   constructor(
     public store: PosnexStore,
-    private salesApi: SalesApiService
+    private salesApi: SalesApiService,
+    private offline: OfflineSyncService
   ) {
     this.businessId = this.store.tenant().id;
     this.loadSales();
+    effect(() => {
+      if (this.offline.lastSync() && this.offline.online()) untracked(() => this.loadSales());
+    });
   }
 
   loadSales(): void {
-    this.loading.set(true);
     this.errorMessage.set('');
+    if (!this.offline.online()) return;
+    this.loading.set(true);
 
     this.salesApi.list(this.businessId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
         const mapped = response.map(sale => this.mapSale(sale));
-        this.sales.set(mapped);
+        this.remoteSales.set(mapped);
         this.store.saveSales(mapped);
         this.loading.set(false);
       },
@@ -836,7 +880,8 @@ export class SalesPage {
         timeStyle: 'short'
       }).format(new Date(response.createdAt)),
       createdAt: response.createdAt,
-      status: response.status,
+      status: response.hasConflict ? 'conflict' : response.status,
+      clientRequestId: response.clientRequestId,
       customer: response.customerName || 'Público general',
       method,
       total: response.total,
@@ -847,6 +892,8 @@ export class SalesPage {
   saleStatusLabel(status?: string): string {
     return status === 'completed' ? 'Completada' :
       status === 'confirmed' ? 'Confirmada' :
+      status === 'pending' ? 'Pendiente de sincronizar' :
+      status === 'conflict' || status === 'rejected' ? 'Requiere revisión' :
       status === 'cancelled' ? 'Cancelada' : (status || 'Desconocido');
   }
 

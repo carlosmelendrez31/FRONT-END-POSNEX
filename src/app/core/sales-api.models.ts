@@ -21,6 +21,8 @@ export interface CreateSalePaymentRequest {
 
 export interface SaleResponse {
   id: string;
+  clientRequestId: string;
+  hasConflict: boolean;
   businessId: string;
   folio: string;
   status: string;

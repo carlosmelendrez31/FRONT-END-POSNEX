@@ -93,3 +93,53 @@ body{min-width:0}
 .chart-day-track{height:88px;width:min(32px,75%);display:flex;align-items:flex-end;border-radius:8px;background:#f1eee7;overflow:hidden}
 .chart-day-track i{display:block;width:100%;min-height:3px;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#c6a96f,#9b8050)}
 .chart-day small{font-size:8px;color:#99958d}
+
+.offline-sales-note {
+  background: #fbf2e3;
+  border: 1px solid #ead3ae;
+  border-radius: 8px;
+  color: #754a1b;
+  font-size: 13px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+}
+
+.offline-sales-summary, .offline-sales-summary span {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+}
+
+.offline-sales-note p, .offline-sales-note details { margin: 6px 0 0; }
+.offline-sales-note ul { margin: 8px 0 0; overflow-wrap: anywhere; }
+.demo-option .text-link { display: inline-block; margin: 8px 0 0 14px; }
+
+.install-page {
+  min-height: 100dvh;
+  background: #f8f7f4;
+  padding: clamp(16px, 5vw, 56px);
+}
+
+.install-panel {
+  max-width: 780px;
+  margin: 16px auto 0;
+  padding: clamp(20px, 5vw, 42px);
+  border: 1px solid #eae8e2;
+  border-radius: 14px;
+  background: white;
+}
+
+.install-panel h1 { margin: 14px 0 8px; font-family: var(--font-display); }
+.install-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+  margin: 24px 0 12px;
+}
+
+.install-options section { padding-top: 12px; border-top: 1px solid #eae8e2; }
+.install-options h2 { font-size: 1rem; margin: 0 0 8px; }
+.install-options p, .install-note { color: #605d54; font-size: .875rem; line-height: 1.6; }
+.install-note { margin: 0; }

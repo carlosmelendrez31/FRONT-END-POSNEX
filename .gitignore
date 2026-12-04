@@ -10,3 +10,4 @@ Thumbs.db
 backend/Posnex.Api/appsettings.Development.json
 backend/Posnex.Api/.data-protection-keys/
 /backend/
+/.vercel/

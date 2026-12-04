@@ -11,7 +11,7 @@ import { PosnexStore } from './posnex-store';
  * Ante un 401 intenta renovar el token una vez; si no se puede, cierra la sesión y envía al login.
  */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  if (!request.url.startsWith(API_BASE_URL) || request.url.startsWith(`${API_BASE_URL}/auth/`)) return next(request);
+  if (!request.url.startsWith(`${API_BASE_URL}/`) || request.url.startsWith(`${API_BASE_URL}/auth/`)) return next(request);
 
   const auth = inject(AuthApiService);
   const store = inject(PosnexStore);
