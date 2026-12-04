@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { map, of, Subscription, switchMap } from 'rxjs';
+import { finalize, map, of, Subscription, switchMap } from 'rxjs';
 import { AddressMapComponent, MapPoint } from './address-map.component';
 import { CustomerOrdersApiService, describeOrderError } from './customer-orders-api.service';
 import { MenuProduct, money, NewGuestOrder, PublicMenu } from './customer-orders.models';
@@ -48,6 +48,7 @@ export class GuestMenuPage {
   readonly point = signal<MapPoint | null>(null);
   readonly mapCenter = signal<MapPoint | null>(null);
   readonly locating = signal(false);
+  readonly searching = signal(false);
   readonly mapMessage = signal('');
 
   readonly form = inject(FormBuilder).nonNullable.group({
@@ -154,18 +155,37 @@ export class GuestMenuPage {
     if (!street.trim() || !city.trim() || !state.trim() || this.isLocated()) return;
     const markedByCustomer = this.point() && !this.located.street;
     this.rememberAddress();
-    if (markedByCustomer) return;
+    if (!markedByCustomer) this.searchAddress();
+  }
+
+  /** El botón busca aunque ya exista un punto y lleva a la persona hasta el mapa, que es donde está el resultado. */
+  findOnMap(mapSection: HTMLElement): void {
+    const { street, city } = this.form.getRawValue();
+    mapSection.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!street.trim() || !city.trim()) { this.mapMessage.set('Para buscar, escribe la calle y la ciudad.'); return; }
+    this.rememberAddress();
+    this.searchAddress();
+  }
+
+  /** Busca la calle; si OpenStreetMap no la tiene, muestra la colonia o la ciudad para que el cliente toque su casa. */
+  private searchAddress(): void {
+    const { street, neighborhood } = this.form.getRawValue();
+    const { area } = this.addressKey();
+    this.searching.set(true);
     this.mapMessage.set('Buscando tu dirección en el mapa...');
-    const area = `${city.trim()}, ${state.trim()}`;
     this.lookup?.unsubscribe();
     this.lookup = this.search(`${street.trim()}, ${area}`).pipe(
-      switchMap(place => place ? of({ place, exact: true }) : this.search(area).pipe(map(found => ({ place: found, exact: false }))))
+      switchMap(place => place ? of({ place, exact: true })
+        : (neighborhood.trim() ? this.search(`${neighborhood.trim()}, ${area}`) : of(undefined)).pipe(
+          switchMap(zone => zone ? of(zone) : this.search(area)),
+          map(zone => ({ place: zone, exact: false })))),
+      finalize(() => this.searching.set(false))
     ).subscribe({
       next: ({ place, exact }) => {
         this.point.set(place && exact ? toPoint(place) : null);
         if (place && !exact) this.mapCenter.set(toPoint(place));
         this.mapMessage.set(place && exact ? 'Ubicamos tu calle. Toca tu casa en el mapa para marcarla exacta.'
-          : 'Tu calle no aparece en el mapa. Acércalo y toca tu casa para marcarla.');
+          : 'Tu calle no aparece en el mapa. Muévelo hasta tu casa y tócala para marcarla.');
       },
       error: () => {
         this.point.set(null);
@@ -198,7 +218,7 @@ export class GuestMenuPage {
 
   private addressKey() {
     const { street, city, state } = this.form.getRawValue();
-    return { street: street.trim().toLowerCase(), area: `${city.trim()}, ${state.trim()}`.toLowerCase() };
+    return { street: street.trim().toLowerCase(), area: [city.trim(), state.trim()].filter(Boolean).join(', ').toLowerCase() };
   }
 
   private rememberAddress(): void { this.located = this.addressKey(); }
@@ -206,7 +226,7 @@ export class GuestMenuPage {
   /** Agregar o corregir el número no cambia la calle, así que conserva el punto. */
   private isLocated(): boolean {
     const { street, area } = this.addressKey();
-    return !!this.located.street && area === this.located.area
+    return !!this.located.street && area.startsWith(this.located.area)
       && (street.startsWith(this.located.street) || withoutNumber(street) === withoutNumber(this.located.street));
   }
 
