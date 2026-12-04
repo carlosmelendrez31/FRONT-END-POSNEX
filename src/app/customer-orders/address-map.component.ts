@@ -4,6 +4,7 @@ import type { Map as LeafletMap, Marker } from 'leaflet';
 export interface MapPoint { latitude: number; longitude: number; }
 
 const MEXICO: [number, number] = [23.63, -102.55];
+const CITY_ZOOM = 14;
 const STREET_ZOOM = 16;
 
 /** Mapa de OpenStreetMap con Leaflet. No necesita llave ni permiso de ubicación. */
@@ -21,6 +22,8 @@ const STREET_ZOOM = 16;
 })
 export class AddressMapComponent {
   readonly point = input<MapPoint | null>(null);
+  /** Zona que se muestra mientras no hay un punto marcado. */
+  readonly center = input<MapPoint | null>(null);
   readonly courier = input<MapPoint | null>(null);
   readonly editable = input(false);
   readonly label = input('Mapa de la dirección de entrega');
@@ -44,11 +47,19 @@ export class AddressMapComponent {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(map);
       map.on('click', event => {
-        if (this.editable()) this.pointChange.emit({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+        if (!this.editable()) return;
+        // De lejos no se puede atinar a una casa: el primer toque acerca el mapa.
+        if (map.getZoom() < CITY_ZOOM) map.setView(event.latlng, Math.min(map.getZoom() + 4, CITY_ZOOM));
+        else this.pointChange.emit({ latitude: event.latlng.lat, longitude: event.latlng.lng });
       });
       this.map.set(map);
     });
     inject(DestroyRef).onDestroy(() => { destroyed = true; this.map()?.remove(); });
+
+    effect(() => {
+      const center = this.center();
+      if (center) this.map()?.setView([center.latitude, center.longitude], CITY_ZOOM);
+    });
 
     effect(() => {
       const map = this.map();

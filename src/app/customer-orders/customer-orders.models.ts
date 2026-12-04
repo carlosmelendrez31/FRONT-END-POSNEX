@@ -54,3 +54,7 @@ export const money = (value: number): string => currency.format(value);
 
 export const addressLine = (address: CustomerAddress): string =>
   [address.street, address.neighborhood, `${address.zipCode} ${address.city}`, address.state].filter(Boolean).join(', ');
+
+/** Abre Google Maps en el punto marcado o, si el cliente no marcó ninguno, busca la dirección escrita. */
+export const mapUrl = (address: CustomerAddress): string => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(
+  address.latitude !== null && address.longitude !== null ? `${address.latitude},${address.longitude}` : addressLine(address));

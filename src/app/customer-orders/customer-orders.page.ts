@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { PosnexStore } from '../core/posnex-store';
 import { CustomerOrdersApiService, describeOrderError, OrderAction } from './customer-orders-api.service';
-import { addressLine, CustomerOrder, money, OrderLink, OrderStatus, STAGE_LABELS } from './customer-orders.models';
+import { addressLine, CustomerOrder, mapUrl, money, OrderLink, OrderStatus, STAGE_LABELS } from './customer-orders.models';
 import { CustomerOrdersStore } from './customer-orders.store';
 import { PushNotificationsService } from './push-notifications.service';
 
@@ -25,6 +25,7 @@ export class CustomerOrdersPage {
 
   readonly money = money;
   readonly addressLine = addressLine;
+  readonly mapUrl = mapUrl;
   readonly stageLabels = STAGE_LABELS;
   readonly statusLabels = STATUS_LABELS;
   readonly link = signal<OrderLink | null>(null);

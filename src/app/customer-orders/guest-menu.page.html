@@ -59,6 +59,13 @@
         @if (invalid('customerName')) { <small class="field-error">Escribe tu nombre.</small> }
         <label>Teléfono<input formControlName="customerPhone" type="tel" autocomplete="tel" inputmode="tel" [attr.aria-invalid]="invalid('customerPhone')"></label>
         @if (invalid('customerPhone')) { <small class="field-error">Escribe un teléfono de 10 dígitos.</small> }
+        <button type="button" class="secondary locate" (click)="useMyLocation()" [disabled]="locating()">
+          <i class="pi pi-map-marker" aria-hidden="true"></i> {{ locating() ? 'Buscando tu ubicación...' : 'Usar mi ubicación' }}
+        </button>
+        <app-address-map [editable]="true" [point]="point()" [center]="mapCenter()" (pointChange)="markPoint($event)" />
+        <p class="hint" role="status">{{ mapMessage() || 'Usa tu ubicación, toca tu casa en el mapa o escribe la dirección. Se consulta en OpenStreetMap.' }}</p>
+
+        <div (change)="locateAddress()">
         <label>Calle y número<input formControlName="street" autocomplete="address-line1" [attr.aria-invalid]="invalid('street')"></label>
         @if (invalid('street')) { <small class="field-error">Escribe la calle y el número.</small> }
         <div class="pair">
@@ -71,14 +78,8 @@
           <label>Estado<input formControlName="state" autocomplete="address-level1" [attr.aria-invalid]="invalid('state')"></label>
         </div>
         @if (invalid('city') || invalid('state')) { <small class="field-error">Escribe la ciudad y el estado.</small> }
-        <label>Referencias (opcional)<input formControlName="references" placeholder="Color de la casa, entre qué calles..."></label>
-
-        <div class="map-head">
-          <span>Mapa (opcional)</span>
-          <button type="button" class="link" (click)="findOnMap()" [disabled]="searching()">{{ searching() ? 'Buscando...' : 'Buscar mi dirección' }}</button>
         </div>
-        <app-address-map [editable]="true" [point]="point()" (pointChange)="point.set($event)" />
-        <p class="hint" role="status">{{ mapMessage() || 'Toca el mapa para marcar tu casa. Al buscar, la dirección se consulta en OpenStreetMap.' }}</p>
+        <label>Referencias (opcional)<input formControlName="references" placeholder="Color de la casa, entre qué calles..."></label>
 
         <label>Nota para el negocio (opcional)<textarea formControlName="note" rows="2"></textarea></label>
         @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }

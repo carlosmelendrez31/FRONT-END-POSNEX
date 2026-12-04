@@ -39,7 +39,7 @@ input, textarea { display: block; width: 100%; min-height: 46px; margin-top: 4px
   &:focus { outline: 3px solid #e2cfa6; border-color: #a5823f; } }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field-error { display: block; margin-top: 4px; color: #a32c21; }
-.map-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.locate { margin-top: 16px; }
 .hint { margin: 8px 0 0; color: #6d6a62; font-size: 13px; overflow-wrap: anywhere;
   &.center { text-align: center; } }
 .guest-error { margin: 14px 0; padding: 11px 13px; border-radius: 9px; background: #fbeae7; color: #8c241a; }

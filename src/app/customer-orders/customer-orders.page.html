@@ -38,9 +38,7 @@
     @if (order.note) { <p><strong>Nota:</strong> {{ order.note }}</p> }
     @if (order.address; as address) {
       <p><strong>Entregar en:</strong> {{ addressLine(address) }}{{ address.references ? '. ' + address.references : '' }}
-        @if (address.latitude !== null) {
-          <a class="text-link" target="_blank" rel="noopener" [href]="'https://www.openstreetmap.org/?mlat=' + address.latitude + '&mlon=' + address.longitude + '#map=17/' + address.latitude + '/' + address.longitude">Ver mapa</a>
-        }</p>
+        <a class="text-link" target="_blank" rel="noopener" [href]="mapUrl(address)">Ver mapa</a></p>
     }
     <p><strong>Teléfono:</strong>&ngsp;<a [href]="'tel:' + order.customerPhone">{{ order.customerPhone }}</a></p>
     @if (order.simulatedDelivery; as delivery) {

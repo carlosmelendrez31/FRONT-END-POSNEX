@@ -1,12 +1,23 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { map, of, Subscription, switchMap } from 'rxjs';
 import { AddressMapComponent, MapPoint } from './address-map.component';
 import { CustomerOrdersApiService, describeOrderError } from './customer-orders-api.service';
 import { MenuProduct, money, NewGuestOrder, PublicMenu } from './customer-orders.models';
 
-const GEOCODER = 'https://nominatim.openstreetmap.org/search';
+const GEOCODER = 'https://nominatim.openstreetmap.org';
+
+interface Place {
+  lat: string; lon: string;
+  address?: Partial<Record<'road' | 'house_number' | 'neighbourhood' | 'suburb' | 'quarter' | 'postcode'
+    | 'city' | 'town' | 'village' | 'municipality' | 'state', string>>;
+}
+type AddressField = 'street' | 'neighborhood' | 'zipCode' | 'city' | 'state';
+
+const toPoint = (place: Place): MapPoint => ({ latitude: Number(place.lat), longitude: Number(place.lon) });
+const withoutNumber = (street: string) => street.replace(/[\s#]*\d+\s*$/, '');
 
 /** Menú público: el cliente arma su pedido y lo manda como invitado. */
 @Component({
@@ -21,6 +32,11 @@ export class GuestMenuPage {
   private readonly router = inject(Router);
   private readonly code = inject(ActivatedRoute).snapshot.paramMap.get('code') ?? '';
   private request: { key: string; body: string } | null = null;
+  private lookup?: Subscription;
+  /** Dirección que corresponde al punto marcado; evita buscarla otra vez y mover el punto del cliente. */
+  private located = { street: '', area: '' };
+  /** Lo que escribió el mapa. Solo eso se puede reemplazar; lo que escribe el cliente se respeta. */
+  private filled: Partial<Record<AddressField, string>> = {};
 
   readonly money = money;
   readonly menu = signal<PublicMenu | null>(null);
@@ -30,7 +46,8 @@ export class GuestMenuPage {
   readonly sending = signal(false);
   readonly error = signal('');
   readonly point = signal<MapPoint | null>(null);
-  readonly searching = signal(false);
+  readonly mapCenter = signal<MapPoint | null>(null);
+  readonly locating = signal(false);
   readonly mapMessage = signal('');
 
   readonly form = inject(FormBuilder).nonNullable.group({
@@ -58,7 +75,10 @@ export class GuestMenuPage {
   readonly pieces = computed(() => this.lines().reduce((sum, line) => sum + line.quantity, 0));
   readonly total = computed(() => this.lines().reduce((sum, line) => sum + line.quantity * Math.round(line.product.price * 100), 0) / 100);
 
-  constructor() { this.load(); }
+  constructor() {
+    this.load();
+    inject(DestroyRef).onDestroy(() => this.lookup?.unsubscribe());
+  }
 
   load(): void {
     this.loadError.set('');
@@ -95,21 +115,99 @@ export class GuestMenuPage {
     return control.invalid && control.touched;
   }
 
-  /** Busca una sola vez, cuando el cliente toca el botón; así lo pide el servicio público de OpenStreetMap. */
-  findOnMap(): void {
-    const { street, city, state, zipCode } = this.form.getRawValue();
-    if (!street.trim() || !city.trim()) { this.mapMessage.set('Escribe la calle y la ciudad para buscarlas.'); return; }
-    this.searching.set(true);
+  /** El navegador pide el permiso solo cuando el cliente toca el botón. */
+  useMyLocation(): void {
+    if (!navigator.geolocation) { this.mapMessage.set('Este navegador no da la ubicación. Toca tu casa en el mapa.'); return; }
+    this.locating.set(true);
     this.mapMessage.set('');
-    const params = { format: 'jsonv2', limit: 1, countrycodes: 'mx', q: [street, zipCode, city, state].filter(value => value.trim()).join(', ') };
-    this.http.get<{ lat: string; lon: string }[]>(GEOCODER, { params }).subscribe({
-      next: ([place]) => {
-        this.searching.set(false);
-        if (place) this.point.set({ latitude: Number(place.lat), longitude: Number(place.lon) });
-        this.mapMessage.set(place ? 'Si el punto no es exacto, toca el mapa para moverlo.' : 'No se encontró. Acerca el mapa y toca tu domicilio.');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { this.locating.set(false); this.markPoint({ latitude: coords.latitude, longitude: coords.longitude }); },
+      error => {
+        this.locating.set(false);
+        this.mapMessage.set(error.code === error.PERMISSION_DENIED
+          ? 'No diste permiso de ubicación. Escribe tu dirección o toca tu casa en el mapa.'
+          : 'No se pudo obtener tu ubicación. Escribe tu dirección o toca tu casa en el mapa.');
       },
-      error: () => { this.searching.set(false); this.mapMessage.set('No se pudo buscar. Acerca el mapa y toca tu domicilio.'); }
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 });
+  }
+
+  /** Marca la casa y llena la dirección que corresponde a ese punto. */
+  markPoint(point: MapPoint): void {
+    this.point.set(point);
+    this.rememberAddress();
+    this.mapMessage.set('Buscando la dirección de ese punto...');
+    const params = { format: 'jsonv2', zoom: 18, lat: point.latitude, lon: point.longitude };
+    this.lookup?.unsubscribe();
+    this.lookup = this.http.get<Place>(`${GEOCODER}/reverse`, { params }).subscribe({
+      next: ({ address }) => {
+        if (address) this.fillAddress(address);
+        this.rememberAddress();
+        this.mapMessage.set('Casa marcada. Revisa la dirección y agrega el número. Si el punto no es exacto, toca el mapa para moverlo.');
+      },
+      error: () => this.mapMessage.set('Casa marcada. Escribe la dirección abajo.')
     });
+  }
+
+  /** Al terminar de escribir la dirección, el mapa la busca una vez. No busca con cada letra: el servicio público no lo permite. */
+  locateAddress(): void {
+    const { street, city, state } = this.form.getRawValue();
+    if (!street.trim() || !city.trim() || !state.trim() || this.isLocated()) return;
+    const markedByCustomer = this.point() && !this.located.street;
+    this.rememberAddress();
+    if (markedByCustomer) return;
+    this.mapMessage.set('Buscando tu dirección en el mapa...');
+    const area = `${city.trim()}, ${state.trim()}`;
+    this.lookup?.unsubscribe();
+    this.lookup = this.search(`${street.trim()}, ${area}`).pipe(
+      switchMap(place => place ? of({ place, exact: true }) : this.search(area).pipe(map(found => ({ place: found, exact: false }))))
+    ).subscribe({
+      next: ({ place, exact }) => {
+        this.point.set(place && exact ? toPoint(place) : null);
+        if (place && !exact) this.mapCenter.set(toPoint(place));
+        this.mapMessage.set(place && exact ? 'Ubicamos tu calle. Toca tu casa en el mapa para marcarla exacta.'
+          : 'Tu calle no aparece en el mapa. Acércalo y toca tu casa para marcarla.');
+      },
+      error: () => {
+        this.point.set(null);
+        this.located = { street: '', area: '' };
+        this.mapMessage.set('No se pudo buscar la dirección. Acerca el mapa y toca tu casa.');
+      }
+    });
+  }
+
+  private search(q: string) {
+    const params = { format: 'jsonv2', limit: 1, countrycodes: 'mx', q };
+    return this.http.get<Place[]>(`${GEOCODER}/search`, { params }).pipe(map(places => places.at(0)));
+  }
+
+  private fillAddress(address: NonNullable<Place['address']>): void {
+    const found: Record<AddressField, string | undefined> = {
+      street: address.road && [address.road, address.house_number].filter(Boolean).join(' '),
+      neighborhood: address.neighbourhood ?? address.suburb ?? address.quarter,
+      zipCode: address.postcode,
+      city: address.city ?? address.town ?? address.village ?? address.municipality,
+      state: address.state
+    };
+    for (const [field, value] of Object.entries(found) as [AddressField, string | undefined][]) {
+      const control = this.form.controls[field];
+      if (control.value.trim() && control.value !== this.filled[field]) continue;
+      control.setValue(value ?? '');
+      this.filled[field] = value ?? '';
+    }
+  }
+
+  private addressKey() {
+    const { street, city, state } = this.form.getRawValue();
+    return { street: street.trim().toLowerCase(), area: `${city.trim()}, ${state.trim()}`.toLowerCase() };
+  }
+
+  private rememberAddress(): void { this.located = this.addressKey(); }
+
+  /** Agregar o corregir el número no cambia la calle, así que conserva el punto. */
+  private isLocated(): boolean {
+    const { street, area } = this.addressKey();
+    return !!this.located.street && area === this.located.area
+      && (street.startsWith(this.located.street) || withoutNumber(street) === withoutNumber(this.located.street));
   }
 
   send(): void {
