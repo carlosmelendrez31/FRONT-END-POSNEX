@@ -1,0 +1,95 @@
+<main class="guest">
+  @if (menu(); as menu) {
+    <header class="guest-head">
+      <span class="guest-logo">
+        @if (menu.logoUrl) { <img [src]="menu.logoUrl" alt=""> } @else { {{ menu.businessName.slice(0, 1) }} }
+      </span>
+      <div><h1>{{ menu.businessName }}</h1><p>Pide sin crear una cuenta</p></div>
+    </header>
+
+    @if (!checkout()) {
+      @for (category of categories(); track category.name) {
+        <section [attr.aria-label]="category.name">
+          <h2>{{ category.name }}</h2>
+          @for (product of category.products; track product.id) {
+            <article class="product" [class.sold-out]="!product.maximumQuantity">
+              @if (product.imageUrl) { <img [src]="product.imageUrl" alt="" loading="lazy"> }
+              <div class="product-info">
+                <strong>{{ product.name }}</strong>
+                <span>{{ money(product.price) }}</span>
+              </div>
+              @if (!product.maximumQuantity) {
+                <small>Agotado</small>
+              } @else if (cart().get(product.id); as quantity) {
+                <div class="stepper">
+                  <button type="button" (click)="change(product, -1)" [attr.aria-label]="'Quitar ' + product.name">−</button>
+                  <output>{{ quantity }}</output>
+                  <button type="button" (click)="change(product, 1)" [disabled]="quantity >= product.maximumQuantity"
+                    [attr.aria-label]="'Agregar otro ' + product.name">+</button>
+                </div>
+              } @else {
+                <button type="button" class="add" (click)="change(product, 1)" [attr.aria-label]="'Agregar ' + product.name">Agregar</button>
+              }
+            </article>
+          }
+        </section>
+      } @empty { <p class="guest-empty">Este negocio todavía no tiene productos en su menú.</p> }
+
+      @if (pieces()) {
+        <div class="cart-bar">
+          <button type="button" class="primary" (click)="openCheckout(true)">
+            <span>Ver pedido ({{ pieces() }})</span><span>{{ money(total()) }}</span>
+          </button>
+        </div>
+      }
+    } @else {
+      <button type="button" class="link" (click)="openCheckout(false)"><i class="pi pi-arrow-left" aria-hidden="true"></i> Volver al menú</button>
+      <section class="card">
+        <h2>Tu pedido</h2>
+        @for (line of lines(); track line.product.id) {
+          <div class="line"><span>{{ line.quantity }} × {{ line.product.name }}</span><span>{{ money(line.quantity * line.product.price) }}</span></div>
+        }
+        <div class="line total"><span>Total</span><span>{{ money(total()) }}</span></div>
+        <p class="hint">Pagas en efectivo al recibirlo.</p>
+      </section>
+
+      <form class="card" [formGroup]="form" (ngSubmit)="send()" novalidate>
+        <h2>¿A dónde lo llevamos?</h2>
+        <label>Nombre<input formControlName="customerName" autocomplete="name" [attr.aria-invalid]="invalid('customerName')"></label>
+        @if (invalid('customerName')) { <small class="field-error">Escribe tu nombre.</small> }
+        <label>Teléfono<input formControlName="customerPhone" type="tel" autocomplete="tel" inputmode="tel" [attr.aria-invalid]="invalid('customerPhone')"></label>
+        @if (invalid('customerPhone')) { <small class="field-error">Escribe un teléfono de 10 dígitos.</small> }
+        <label>Calle y número<input formControlName="street" autocomplete="address-line1" [attr.aria-invalid]="invalid('street')"></label>
+        @if (invalid('street')) { <small class="field-error">Escribe la calle y el número.</small> }
+        <div class="pair">
+          <label>Colonia<input formControlName="neighborhood" autocomplete="address-level3"></label>
+          <label>Código postal<input formControlName="zipCode" inputmode="numeric" maxlength="5" autocomplete="postal-code" [attr.aria-invalid]="invalid('zipCode')"></label>
+        </div>
+        @if (invalid('zipCode')) { <small class="field-error">El código postal tiene 5 dígitos.</small> }
+        <div class="pair">
+          <label>Ciudad<input formControlName="city" autocomplete="address-level2" [attr.aria-invalid]="invalid('city')"></label>
+          <label>Estado<input formControlName="state" autocomplete="address-level1" [attr.aria-invalid]="invalid('state')"></label>
+        </div>
+        @if (invalid('city') || invalid('state')) { <small class="field-error">Escribe la ciudad y el estado.</small> }
+        <label>Referencias (opcional)<input formControlName="references" placeholder="Color de la casa, entre qué calles..."></label>
+
+        <div class="map-head">
+          <span>Mapa (opcional)</span>
+          <button type="button" class="link" (click)="findOnMap()" [disabled]="searching()">{{ searching() ? 'Buscando...' : 'Buscar mi dirección' }}</button>
+        </div>
+        <app-address-map [editable]="true" [point]="point()" (pointChange)="point.set($event)" />
+        <p class="hint" role="status">{{ mapMessage() || 'Toca el mapa para marcar tu casa. Al buscar, la dirección se consulta en OpenStreetMap.' }}</p>
+
+        <label>Nota para el negocio (opcional)<textarea formControlName="note" rows="2"></textarea></label>
+        @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+        <button type="submit" class="primary" [disabled]="sending()">
+          <span>{{ sending() ? 'Enviando...' : 'Hacer pedido' }}</span><span>{{ money(total()) }}</span>
+        </button>
+      </form>
+    }
+  } @else if (loadError()) {
+    <section class="card guest-empty" role="alert">
+      <p>{{ loadError() }}</p><button type="button" class="primary" (click)="load()">Reintentar</button>
+    </section>
+  } @else { <p class="guest-empty" role="status">Cargando menú...</p> }
+</main>

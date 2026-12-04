@@ -8,5 +8,5 @@ import { routes } from './app/app.routes';
 import { PosnexStore } from './app/core/posnex-store';
 import { authInterceptor } from './app/core/auth.interceptor';
 
-bootstrapApplication(AppComponent, { providers: [provideRouter(routes), provideHttpClient(withInterceptors([authInterceptor])), PosnexStore, provideServiceWorker('ngsw-worker.js', { enabled: !isDevMode(), registrationStrategy: 'registerWhenStable:30000' })] }).catch(console.error);
+bootstrapApplication(AppComponent, { providers: [provideRouter(routes), provideHttpClient(withInterceptors([authInterceptor])), PosnexStore, provideServiceWorker('ngsw-worker.js', { enabled: !isDevMode(), registrationStrategy: 'registerWhenStable:5000' })] }).catch(console.error);
 

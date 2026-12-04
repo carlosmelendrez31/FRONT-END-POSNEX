@@ -1,0 +1,19 @@
+.link-panel { h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; } p { margin: 0 0 12px; font-size: 13px; } }
+.link-row { display: flex; gap: 8px;
+  input { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid #e0dcd2; border-radius: 4px; font: inherit; font-size: 13px; } }
+.link-actions { display: flex; gap: 14px; margin-top: 8px; .text-link { font-size: 12px; padding: 4px 0; } }
+.list-heading { margin: 24px 0 10px; font-size: 15px; font-weight: 650; }
+.order { margin-bottom: 12px; font-size: 13px; line-height: 1.5;
+  &.pending { border-left: 4px solid #c08a2d; }
+  header { display: flex; justify-content: space-between; gap: 12px;
+    strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+    span { color: #6d6a62; font-size: 12px; } }
+  .state { flex: none; align-self: flex-start; padding: 4px 9px; border-radius: 10px; background: #f2f0ea; color: #45433d; font-weight: 600; }
+  ul { margin: 12px 0 0; padding: 0; list-style: none; }
+  li, .order-total { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  .order-total { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid #eeebe3; }
+  p { margin: 5px 0; overflow-wrap: anywhere; }
+  .text-link { font-size: 12px; } }
+.simulation { padding: 8px 11px; border-radius: 6px; background: #fdf1d5; color: #6b4a08; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+@media (max-width: 640px) { .link-row { flex-wrap: wrap; input { flex-basis: 100%; } } .order-actions .button { flex: 1; min-height: 42px; } }

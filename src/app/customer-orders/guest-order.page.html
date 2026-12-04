@@ -1,0 +1,43 @@
+<main class="guest">
+  @if (order(); as order) {
+    <header class="guest-head">
+      <span class="guest-logo">{{ order.businessName.slice(0, 1) }}</span>
+      <div><h1>{{ order.businessName }}</h1><p>Pedido {{ order.folio.slice(-6).toUpperCase() }}</p></div>
+    </header>
+
+    <section class="card" aria-live="polite">
+      <h2>{{ title() }}</h2>
+      @if (order.status === 'pending') { <p class="hint">Esta página se actualiza sola.</p> }
+      @if (order.simulatedDelivery; as delivery) {
+        <p class="simulation"><strong>Simulación.</strong> La entrega es una demostración: no se envió nada a Uber Direct.</p>
+        <ol class="stages">
+          @for (item of stages; track item.stage; let index = $index) {
+            <li [class.done]="index <= stageIndex()" [attr.aria-current]="index === stageIndex() ? 'step' : null">{{ item.label }}</li>
+          }
+        </ol>
+      }
+      @if (home() && order.status !== 'cancelled') {
+        <app-address-map [point]="home()" [courier]="courier()" label="Mapa con tu domicilio y el repartidor simulado" />
+      }
+      @if (!finished() && push.available() && !pushEnabled()) {
+        <button type="button" class="secondary" (click)="enablePush()"><i class="pi pi-bell" aria-hidden="true"></i> Avisarme de los cambios</button>
+      }
+      @if (pushMessage()) { <p class="hint" role="status">{{ pushMessage() }}</p> }
+      @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+    </section>
+
+    <section class="card">
+      <h2>Tu pedido</h2>
+      @for (item of order.items; track item.productId) {
+        <div class="line"><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></div>
+      }
+      <div class="line total"><span>Total en efectivo</span><span>{{ money(order.total) }}</span></div>
+      @if (order.address; as address) { <p class="hint">{{ addressLine(address) }}</p> }
+    </section>
+    <p class="hint center">Guarda esta página para volver a consultar tu pedido.</p>
+  } @else if (error()) {
+    <section class="card guest-empty" role="alert">
+      <p>{{ error() }}</p><button type="button" class="primary" (click)="refresh()">Reintentar</button>
+    </section>
+  } @else { <p class="guest-empty" role="status">Cargando pedido...</p> }
+</main>

@@ -24,6 +24,9 @@ const requireBusiness: CanActivateFn = () => {
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'businesses' },
   { path: 'install', component: InstallPage },
+  { path: 'menu/:code', loadComponent: () => import('./customer-orders/guest-menu.page').then(m => m.GuestMenuPage), title: 'Haz tu pedido' },
+  { path: 'pedido/:token', loadComponent: () => import('./customer-orders/guest-order.page').then(m => m.GuestOrderPage), title: 'Tu pedido' },
+  { path: 'customer-orders', loadComponent: () => import('./customer-orders/customer-orders.page').then(m => m.CustomerOrdersPage), canActivate: [requireBusiness] },
   { path: 'login', component: LoginPage, canActivate: [requireGuest] },
   { path: 'businesses', component: BusinessesPage, canActivate: [requireAuth] },
   { path: 'new', component: WelcomePage, canActivate: [requireAuth] },
@@ -41,7 +44,7 @@ export const routes: Routes = [
   { path: 'sales', component: SalesPage, canActivate: [requireBusiness] },
   { path: 'customers', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Clientes', icon: 'pi-users', text: 'Administra la información y el historial de compra de tus clientes.' } },
   { path: 'suppliers', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Proveedores', icon: 'pi-truck', text: 'Mantén organizados tus proveedores y datos de contacto.' } },
-  { path: 'orders', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Pedidos', icon: 'pi-inbox', text: 'Administra los pedidos de tu negocio.' } },
+  { path: 'orders', redirectTo: 'customer-orders' },
   { path: 'expenses', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Gastos', icon: 'pi-wallet', text: 'Registra y clasifica los gastos de tu negocio.' } },
   { path: 'reports', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Reportes', icon: 'pi-chart-bar', text: 'Analiza ventas, ingresos y movimientos de inventario.' } },
   { path: 'employees', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Empleados', icon: 'pi-id-card', text: 'Gestiona usuarios y roles de tu negocio.' } },

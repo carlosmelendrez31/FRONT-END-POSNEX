@@ -1,0 +1,70 @@
+<div class="page-head">
+  <div><span class="eyebrow">CLIENTES · PEDIDOS EN LÍNEA</span><h1>Pedidos en línea</h1>
+    <p class="page-subtitle">Comparte tu link y acepta lo que te pidan.</p></div>
+  @if (push.available()) {
+    <button type="button" class="button button-light" (click)="enablePush()"><i class="pi pi-bell" aria-hidden="true"></i> Avisarme en este navegador</button>
+  }
+</div>
+@if (error() || store.error()) { <div class="api-error" role="alert">{{ error() || store.error() }}</div> }
+
+<section class="panel link-panel" aria-labelledby="link-heading">
+  <h2 id="link-heading">Tu link para pedir</h2>
+  @if (url()) {
+    <div class="link-row">
+      <input readonly [value]="url()" aria-label="Link para pedir" #field (focus)="field.select()">
+      <button type="button" class="button button-dark" (click)="copyLink()"><i class="pi pi-copy" aria-hidden="true"></i> Copiar</button>
+      <a class="button button-light" [href]="url()" target="_blank" rel="noopener">Abrir</a>
+    </div>
+    <div class="link-actions">
+      <button type="button" class="text-link" [disabled]="linkBusy()" (click)="createLink()">Generar otro</button>
+      <button type="button" class="text-link" [disabled]="linkBusy()" (click)="deleteLink()">Desactivar</button>
+    </div>
+  } @else if (link()) {
+    <p>Cualquiera que abra el link verá tu menú y podrá pedirte sin crear una cuenta.</p>
+    <button type="button" class="button button-dark" [disabled]="linkBusy()" (click)="createLink()">Generar link</button>
+  }
+  @if (message()) { <p class="success-message" role="status">{{ message() }}</p> }
+</section>
+
+<h2 class="list-heading">Activos</h2>
+@for (order of active(); track order.id) {
+  <article class="panel order" [class.pending]="order.status === 'pending'">
+    <header>
+      <div><strong>{{ order.customerName }}</strong><span>{{ order.createdAt | date: 'd/MM/y, h:mm a' }} · {{ order.folio.slice(-6).toUpperCase() }}</span></div>
+      <span class="state">{{ statusLabels[order.status] }}</span>
+    </header>
+    <ul>@for (item of order.items; track item.productId) { <li><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></li> }</ul>
+    <p class="order-total"><span>Total en efectivo</span><strong>{{ money(order.total) }}</strong></p>
+    @if (order.note) { <p><strong>Nota:</strong> {{ order.note }}</p> }
+    @if (order.address; as address) {
+      <p><strong>Entregar en:</strong> {{ addressLine(address) }}{{ address.references ? '. ' + address.references : '' }}
+        @if (address.latitude !== null) {
+          <a class="text-link" target="_blank" rel="noopener" [href]="'https://www.openstreetmap.org/?mlat=' + address.latitude + '&mlon=' + address.longitude + '#map=17/' + address.latitude + '/' + address.longitude">Ver mapa</a>
+        }</p>
+    }
+    <p><strong>Teléfono:</strong>&ngsp;<a [href]="'tel:' + order.customerPhone">{{ order.customerPhone }}</a></p>
+    @if (order.simulatedDelivery; as delivery) {
+      <p class="simulation"><strong>Entrega simulada:</strong> {{ stageLabels[delivery.stage] }}. No se envió nada a Uber Direct.</p>
+    }
+    <div class="order-actions">
+      @if (order.status === 'pending') {
+        <button type="button" class="button button-dark" [disabled]="!!busyOrder()" (click)="change(order, 'accept')">Aceptar pedido</button>
+        <button type="button" class="button button-light" [disabled]="!!busyOrder()" (click)="change(order, 'cancel')">Rechazar</button>
+      } @else {
+        <button type="button" class="button button-dark" [disabled]="!!busyOrder()" (click)="change(order, 'complete')">Entregado y cobrado</button>
+        <button type="button" class="button button-light" [disabled]="!!busyOrder()" (click)="change(order, 'cancel')">Cancelar</button>
+      }
+    </div>
+  </article>
+} @empty { <p class="empty-state">{{ store.loaded() ? 'No hay pedidos activos.' : 'Cargando pedidos...' }}</p> }
+
+@if (closed().length) {
+  <h2 class="list-heading">Anteriores</h2>
+  <section class="panel table-wrap"><table>
+    <thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>TOTAL</th><th>ESTADO</th></tr></thead>
+    <tbody>@for (order of closed(); track order.id) {
+      <tr><td>{{ order.folio.slice(-6).toUpperCase() }}</td><td>{{ order.customerName }}</td><td>{{ order.createdAt | date: 'd/MM/y, h:mm a' }}</td>
+        <td class="amount-cell">{{ money(order.total) }}</td><td>{{ statusLabels[order.status] }}</td></tr>
+    }</tbody>
+  </table></section>
+}
