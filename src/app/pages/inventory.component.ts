@@ -1,4 +1,4 @@
-import { Component, computed, HostListener, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CatalogApiService } from '../core/catalog-api.service';
@@ -15,6 +15,8 @@ interface ProductDraft {
   cost: number;
   price: number;
   stock: number;
+  trackStock: boolean;
+  isActive: boolean;
   minStock: number;
   imageUrl: string;
 }
@@ -61,7 +63,7 @@ interface ProductDraft {
             <td class="sku">{{product.sku}}</td><td><span class="category-tag">{{product.category}}</span></td>
             <td><strong>{{money(product.price)}}</strong><small class="subline">Costo {{money(product.cost)}}</small></td>
             <td><strong>{{product.stock}} uds</strong><small class="subline">Mínimo {{product.minStock}}</small></td>
-            <td><span class="tag" [class.tag-green]="product.stock>product.minStock" [class.tag-amber]="product.stock<=product.minStock"><i></i>{{product.stock>product.minStock?'Disponible':'Stock bajo'}}</span></td>
+            <td><span class="tag" [class.tag-green]="product.isActive!==false&&(product.trackStock===false||product.stock>product.minStock)" [class.tag-amber]="product.isActive!==false&&product.trackStock!==false&&product.stock<=product.minStock"><i></i>{{product.isActive===false?'Inactivo':product.trackStock===false?'Sin control de stock':product.stock>product.minStock?'Disponible':'Stock bajo'}}</span></td>
             <td class="inventory-row-actions"><button class="icon-button row-action" (click)="openEditProduct(product)" aria-label="Editar producto"><i class="pi pi-pencil"></i></button><button class="icon-button row-action" (click)="openStock(product)" aria-label="Registrar movimiento de stock"><i class="pi pi-box"></i></button><button class="icon-button row-action" (click)="deleteProduct(product)" aria-label="Eliminar producto"><i class="pi pi-trash"></i></button></td>
           </tr>} @empty {<tr><td colspan="7" class="empty-state">{{query || categoryId ? 'No encontramos productos con esos filtros.' : 'Todavía no hay productos en este negocio.'}}</td></tr>}</tbody>
         </table></div>
@@ -71,7 +73,7 @@ interface ProductDraft {
 
     @if(showCategoryForm()) { <div class="modal-backdrop" (click)="showCategoryForm.set(false)"><form class="modal-card" (click)="$event.stopPropagation()" (ngSubmit)="saveCategory()"><button type="button" class="modal-close icon-button" (click)="showCategoryForm.set(false)"><i class="pi pi-times"></i></button><span class="eyebrow">CATÁLOGO</span><h2>{{editingCategoryId() ? 'Editar categoría' : 'Nueva categoría'}}</h2><label>Nombre<input required maxlength="80" [(ngModel)]="categoryDraft.name" name="categoryName" placeholder="Ej. Bebidas"></label><label>Descripción<textarea maxlength="500" [(ngModel)]="categoryDraft.description" name="categoryDescription" rows="3" placeholder="Descripción opcional"></textarea></label><div class="modal-actions"><button type="button" class="button button-light" (click)="showCategoryForm.set(false)">Cancelar</button><button class="button button-dark" [disabled]="saving()">{{saving()?'Guardando…':'Guardar categoría'}}</button></div></form></div> }
 
-    @if(showProductForm()) { <div class="modal-backdrop" (click)="showProductForm.set(false)"><form class="modal-card" (click)="$event.stopPropagation()" (ngSubmit)="saveProduct()"><button type="button" class="modal-close icon-button" (click)="showProductForm.set(false)"><i class="pi pi-times"></i></button><span class="eyebrow">CATÁLOGO</span><h2>{{editingProductId() ? 'Editar producto' : 'Agregar producto'}}</h2><label>Nombre<input required maxlength="160" [(ngModel)]="productDraft.name" name="productName"></label><div class="form-two"><label>Marca<input required maxlength="120" [(ngModel)]="productDraft.brand" name="brand"></label><label>Categoría<select required [(ngModel)]="productDraft.categoryId" name="productCategory"><option value="">Selecciona una categoría</option>@for(category of categories();track category.id){<option [value]="category.id">{{category.name}}</option>}</select></label></div><div class="form-two"><label>SKU<input required maxlength="64" [(ngModel)]="productDraft.sku" name="sku"></label><label>Código de barras<input maxlength="64" [(ngModel)]="productDraft.barcode" name="barcode"></label></div><div class="form-three"><label>Precio<input type="number" min="0.01" step="0.01" required [(ngModel)]="productDraft.price" name="price"></label><label>Costo<input type="number" min="0" step="0.01" required [(ngModel)]="productDraft.cost" name="cost"></label><label>Stock mínimo<input type="number" min="0" step="1" required [(ngModel)]="productDraft.minStock" name="minStock"></label></div><label>URL de imagen<input type="url" maxlength="2048" [(ngModel)]="productDraft.imageUrl" name="imageUrl" placeholder="https://..."></label>@if(!editingProductId()){<label>Existencia inicial<input type="number" min="0" step="1" required [(ngModel)]="productDraft.stock" name="initialStock"><small>Se registra como movimiento de apertura.</small></label>}<div class="modal-actions"><button type="button" class="button button-light" (click)="showProductForm.set(false)">Cancelar</button><button class="button button-dark" [disabled]="saving()">{{saving()?'Guardando…':'Guardar producto'}}</button></div></form></div> }
+    @if(showProductForm()) { <div class="modal-backdrop" (click)="showProductForm.set(false)"><form class="modal-card" (click)="$event.stopPropagation()" (ngSubmit)="saveProduct()"><button type="button" class="modal-close icon-button" (click)="showProductForm.set(false)"><i class="pi pi-times"></i></button><span class="eyebrow">CATÁLOGO</span><h2>{{editingProductId() ? 'Editar producto' : 'Agregar producto'}}</h2><label>Nombre<input required maxlength="160" [(ngModel)]="productDraft.name" name="productName"></label><div class="form-two"><label>Marca<input required maxlength="120" [(ngModel)]="productDraft.brand" name="brand"></label><label>Categoría<select required [(ngModel)]="productDraft.categoryId" name="productCategory"><option value="">Selecciona una categoría</option>@for(category of categories();track category.id){<option [value]="category.id">{{category.name}}</option>}</select></label></div><div class="form-two"><label>SKU<input required maxlength="64" [(ngModel)]="productDraft.sku" name="sku"></label><label>Código de barras<input maxlength="64" [(ngModel)]="productDraft.barcode" name="barcode"></label></div><div class="form-three"><label>Precio<input type="number" min="0.01" step="0.01" required [(ngModel)]="productDraft.price" name="price"></label><label>Costo<input type="number" min="0" step="0.01" required [(ngModel)]="productDraft.cost" name="cost"></label><label>Stock mínimo<input type="number" min="0" step="1" required [(ngModel)]="productDraft.minStock" name="minStock"></label></div><label>URL de imagen<input type="url" maxlength="2048" [(ngModel)]="productDraft.imageUrl" name="imageUrl" placeholder="https://..."></label>@if(!editingProductId()){<label>Existencia inicial<input type="number" min="0" step="1" required [(ngModel)]="productDraft.stock" name="initialStock"><small>Se registra como movimiento de apertura.</small></label>}<div class="form-two"><label class="check-field"><input type="checkbox" [(ngModel)]="productDraft.trackStock" name="trackStock"> Controlar existencias</label><label class="check-field"><input type="checkbox" [(ngModel)]="productDraft.isActive" name="isActive"> Producto activo</label></div><div class="modal-actions"><button type="button" class="button button-light" (click)="showProductForm.set(false)">Cancelar</button><button class="button button-dark" [disabled]="saving()">{{saving()?'Guardando…':'Guardar producto'}}</button></div></form></div> }
 
     @if(showStockForm() && selectedProduct()) {
       <div class="modal-backdrop" (click)="showStockForm.set(false)">
@@ -129,6 +131,7 @@ export class InventoryPage implements OnInit, OnDestroy {
   movementType: 'Entry' | 'Exit' = 'Entry';
   movementQuantity = 1;
   movementNote = '';
+  private readonly businessId = inject(PosnexStore).tenant().id;
   private searchTimer?: ReturnType<typeof setTimeout>;
   private successTimer?: ReturnType<typeof setTimeout>;
 
@@ -152,7 +155,7 @@ export class InventoryPage implements OnInit, OnDestroy {
   }
 
   load(): void {
-    const businessId = this.store.tenant().id;
+    const businessId = this.businessId;
     if (!businessId) { this.loading.set(false); this.errorMessage.set('Selecciona un negocio para consultar su catálogo.'); return; }
     this.loading.set(true); this.errorMessage.set('');
     void this.catalog.loadInventory(businessId).then(result => {
@@ -194,7 +197,7 @@ export class InventoryPage implements OnInit, OnDestroy {
   }
 
   saveCategory(): void {
-    const businessId = this.store.tenant().id;
+    const businessId = this.businessId;
     if (!businessId || !this.categoryDraft.name.trim()) return;
     this.saving.set(true); this.errorMessage.set(''); this.clearSuccess();
     const request = { name: this.categoryDraft.name.trim(), description: this.categoryDraft.description.trim() || null };
@@ -212,7 +215,7 @@ export class InventoryPage implements OnInit, OnDestroy {
     if (!confirm(`¿Eliminar la categoría “${category.name}”?`)) return;
     this.clearSuccess();
     if (this.categoryId === category.id) this.categoryId = '';
-    this.api.deleteCategory(this.store.tenant().id, category.id).subscribe({
+    this.api.deleteCategory(this.businessId, category.id).subscribe({
       next: () => { this.showSuccess('Categoría eliminada.'); this.load(); },
       error: error => this.errorMessage.set(this.describeError(error))
     });
@@ -230,18 +233,18 @@ export class InventoryPage implements OnInit, OnDestroy {
     this.editingProductId.set(product.id);
     this.productDraft = { categoryId: product.categoryId || '', name: product.name, brand: product.brand,
       sku: product.sku, barcode: product.barcode, cost: product.cost, price: product.price,
-      stock: 0, minStock: product.minStock, imageUrl: product.image.startsWith('/assets/') ? '' : product.image };
+      stock: 0, trackStock: product.trackStock ?? true, isActive: product.isActive ?? true, minStock: product.minStock, imageUrl: product.image.startsWith('/assets/') ? '' : product.image };
     this.errorMessage.set(''); this.showProductForm.set(true);
   }
 
   saveProduct(): void {
-    const businessId = this.store.tenant().id;
+    const businessId = this.businessId;
     const draft = this.productDraft;
     if (!businessId || !draft.categoryId || !draft.name.trim() || !draft.brand.trim() || !draft.sku.trim() || draft.price <= 0) return;
     this.saving.set(true); this.errorMessage.set(''); this.clearSuccess();
     const request: ProductRequest = { categoryId: draft.categoryId, name: draft.name.trim(), brand: draft.brand.trim(),
       sku: draft.sku.trim(), barcode: draft.barcode.trim() || null, cost: Number(draft.cost), price: Number(draft.price),
-      minStock: Number(draft.minStock), imageUrl: draft.imageUrl.trim() || null,
+      minStock: Number(draft.minStock), trackStock: draft.trackStock, isActive: draft.isActive, imageUrl: draft.imageUrl.trim() || null,
       initialStock: this.editingProductId() ? 0 : Number(draft.stock) };
     const productId = this.editingProductId();
     void this.catalog.saveProduct(businessId, productId || null, request as ProductRequest).then(pending => {
@@ -260,7 +263,7 @@ export class InventoryPage implements OnInit, OnDestroy {
     if (this.saving()) return;
     if (!confirm(`¿Eliminar “${product.name}” del catálogo?`)) return;
     this.saving.set(true); this.errorMessage.set(''); this.clearSuccess();
-    void this.catalog.deleteProduct(this.store.tenant().id, product.id).then(pending => {
+    void this.catalog.deleteProduct(this.businessId, product.id).then(pending => {
       this.saving.set(false);
       this.showSuccess(pending
         ? 'Producto eliminado localmente; el cambio se sincronizará al recuperar la conexión.'
@@ -276,7 +279,7 @@ export class InventoryPage implements OnInit, OnDestroy {
     this.selectedProduct.set(product); this.movementType = 'Entry'; this.movementQuantity = 1; this.movementNote = '';
     this.movements.set([]);
     this.errorMessage.set(''); this.showStockForm.set(true);
-    void this.catalog.listMovements(this.store.tenant().id, product.id).then(movements => {
+    void this.catalog.listMovements(this.businessId, product.id).then(movements => {
       this.movements.set(movements);
     }).catch(error => this.errorMessage.set(this.describeError(error)));
   }
@@ -285,7 +288,7 @@ export class InventoryPage implements OnInit, OnDestroy {
     const product = this.selectedProduct();
     if (!product || this.movementQuantity < 1 || !Number.isInteger(Number(this.movementQuantity))) return;
     this.saving.set(true); this.errorMessage.set(''); this.clearSuccess();
-    void this.catalog.createMovement(this.store.tenant().id, product.id, {
+    void this.catalog.createMovement(this.businessId, product.id, {
       type: this.movementType, quantity: Number(this.movementQuantity), note: this.movementNote.trim() || null
     }).then(async result => {
       this.saving.set(false);
@@ -295,7 +298,7 @@ export class InventoryPage implements OnInit, OnDestroy {
       this.load();
       this.selectedProduct.set(this.store.products().find(item => item.id === product.id)
         ?? { ...product, stock: result.movement.stockAfter });
-      this.movements.set(await this.catalog.listMovements(this.store.tenant().id, product.id));
+      this.movements.set(await this.catalog.listMovements(this.businessId, product.id));
     }).catch(error => {
       this.saving.set(false);
       this.errorMessage.set(this.describeError(error));
@@ -305,7 +308,7 @@ export class InventoryPage implements OnInit, OnDestroy {
   discardMovement(movement: StockMovementResponse): void {
     const product = this.selectedProduct();
     if (!product || !confirm('¿Descartar este movimiento pendiente?')) return;
-    void this.catalog.discardPendingMovement(this.store.tenant().id, product.id, movement.id).then(async discarded => {
+    void this.catalog.discardPendingMovement(this.businessId, product.id, movement.id).then(async discarded => {
       if (!discarded) {
         this.errorMessage.set('El movimiento ya no está pendiente de descarte. Actualiza el historial e inténtalo de nuevo.');
         return;
@@ -313,12 +316,12 @@ export class InventoryPage implements OnInit, OnDestroy {
       this.showSuccess('Movimiento pendiente descartado.');
       this.load();
       this.selectedProduct.set(this.store.products().find(item => item.id === product.id) ?? product);
-      this.movements.set(await this.catalog.listMovements(this.store.tenant().id, product.id));
+      this.movements.set(await this.catalog.listMovements(this.businessId, product.id));
     }).catch(error => this.errorMessage.set(this.describeError(error)));
   }
 
   private emptyProductDraft(): ProductDraft {
-    return { categoryId: '', name: '', brand: '', sku: '', barcode: '', cost: 0, price: 0, stock: 0, minStock: 0, imageUrl: '' };
+    return { categoryId: '', name: '', brand: '', sku: '', barcode: '', cost: 0, price: 0, stock: 0, trackStock: true, isActive: true, minStock: 0, imageUrl: '' };
   }
 
   private showSuccess(message: string): void {

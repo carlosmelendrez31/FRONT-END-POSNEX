@@ -24,6 +24,8 @@ export interface ProductResponse {
   cost: number;
   price: number;
   stock: number;
+  trackStock: boolean;
+  isActive: boolean;
   minStock: number;
   imageUrl: string | null;
   createdAt: string;
@@ -41,6 +43,8 @@ export interface ProductRequest {
   minStock: number;
   imageUrl: string | null;
   initialStock: number;
+  trackStock?: boolean;
+  isActive?: boolean;
   clientRequestId?: string;
 }
 

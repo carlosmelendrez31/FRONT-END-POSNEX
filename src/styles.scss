@@ -86,4 +86,10 @@ body{min-width:0}
 .success-message{margin:12px 0 0;padding:10px 12px;border:1px solid #d5e5d5;border-radius:7px;background:#f1f7f0;color:#4b7049;font-size:11px;line-height:1.5}
 .category-admin-list{display:flex;flex-direction:column}.category-admin-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(150px,3fr) auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid #f0efeb}.category-admin-row>small{color:#908c82;font-size:10px}.category-admin-actions,.inventory-row-actions{display:flex;align-items:center;gap:3px}.movement-history{margin-top:20px;border-top:1px solid #eeece7;padding-top:13px}.movement-history h3{font-size:12px;margin:0 0 8px}.movement-row{display:grid;grid-template-columns:90px 45px 1fr;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f0efeb}.movement-row>strong{font-size:11px}.movement-row>small{color:#908c82;font-size:9px}.inventory-row-actions{justify-content:flex-end}.modal-card textarea{width:100%;border:1px solid #e7e4dc;border-radius:6px;padding:9px;font:inherit;font-size:11px;resize:vertical}.modal-card>label small{display:block;color:#928d83;font-size:9px;margin-top:4px}
 @media(max-width:640px){.account-email{display:none}.business-grid{grid-template-columns:1fr}}
-@media(max-width:640px){.category-admin-row{grid-template-columns:1fr auto}.category-admin-row>small{grid-column:1/-1;grid-row:2}.movement-row{grid-template-columns:75px 35px 1fr}.movement-row>small{font-size:8px}}
+
+.chart-bars{display:flex!important;align-items:stretch!important;justify-content:space-around!important;gap:10px;padding:16px 18px 12px;min-height:150px!important}
+.chart-day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px}
+.chart-day-total{font-size:8px;color:#8d8980;white-space:nowrap}
+.chart-day-track{height:88px;width:min(32px,75%);display:flex;align-items:flex-end;border-radius:8px;background:#f1eee7;overflow:hidden}
+.chart-day-track i{display:block;width:100%;min-height:3px;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#c6a96f,#9b8050)}
+.chart-day small{font-size:8px;color:#99958d}

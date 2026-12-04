@@ -100,6 +100,8 @@ export class OfflineCatalogService {
         cost: request.cost,
         price: request.price,
         minStock: request.minStock,
+        trackStock: request.trackStock ?? current.trackStock,
+        isActive: request.isActive ?? current.isActive,
         image: request.imageUrl || '/assets/fragrance-1.svg'
       };
       await this.storage.upsertProductMutation(businessId, productId, request, current => {
@@ -126,6 +128,8 @@ export class OfflineCatalogService {
         cost: request.cost,
         price: request.price,
         stock: request.initialStock,
+        trackStock: request.trackStock ?? true,
+        isActive: request.isActive ?? true,
         minStock: request.minStock,
         image: request.imageUrl || '/assets/fragrance-1.svg'
       };
@@ -500,7 +504,7 @@ export class OfflineCatalogService {
   }
 
   private applyCatalog(catalog: CachedCatalog): void {
-    if (this.activeBusinessId === catalog.businessId) {
+    if (this.activeBusinessId === catalog.businessId && this.store.tenant().id === catalog.businessId) {
       this.store.setProductsFromApi(catalog.items);
     }
   }
@@ -509,6 +513,8 @@ export class OfflineCatalogService {
     return {
       id: product.id,
       name: product.name,
+      trackStock: product.trackStock,
+      isActive: product.isActive,
       brand: product.brand,
       category: product.categoryName,
       categoryId: product.categoryId,
