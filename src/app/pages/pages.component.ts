@@ -1193,6 +1193,8 @@ export class OnboardingPage {
       type: this.form.trade === 'Restaurante' ? 'Restaurant' : 'Ecommerce',
       primaryColor: this.form.primary,
       secondaryColor: this.form.secondary,
+      accentColor: this.form.accent,
+      theme: this.form.theme,
       logoUrl: null
     }).subscribe({
       next: business => {

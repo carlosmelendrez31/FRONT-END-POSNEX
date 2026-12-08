@@ -5,6 +5,7 @@ import { InventoryPage } from './pages/inventory.component';
 import { WelcomePage } from './pages/welcome.component';
 import { RestaurantDashboardPage, RestaurantMenuPage, RestaurantOrdersPage, RestaurantPosPage, WaitersPage } from './pages/restaurant-pages.component';
 import { InstallPage } from './pages/install.component';
+import { SettingsPage } from './pages/settings.component';
 import { LoginPage } from './pages/login.component';
 import { BusinessesPage } from './pages/businesses.component';
 import { PosnexStore } from './core/posnex-store';
@@ -49,7 +50,7 @@ export const routes: Routes = [
   { path: 'reports', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Reportes', icon: 'pi-chart-bar', text: 'Analiza ventas, ingresos y movimientos de inventario.' } },
   { path: 'employees', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Empleados', icon: 'pi-id-card', text: 'Gestiona usuarios y roles de tu negocio.' } },
   { path: 'integrations', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Integraciones', icon: 'pi-share-alt', text: 'Conexiones disponibles para configurar en una futura versión.' } },
-  { path: 'settings', component: SimplePage, canActivate: [requireBusiness], data: { title: 'Configuración', icon: 'pi-cog', text: 'Personaliza la identidad y preferencias de tu empresa.' } },
+  { path: 'settings', component: SettingsPage, canActivate: [requireBusiness], title: 'Configuración' },
   { path: '**', redirectTo: '' }
 ];
 

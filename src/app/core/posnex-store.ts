@@ -201,9 +201,9 @@ export class PosnexStore {
       colors: {
         primary: business.primaryColor,
         secondary: business.secondaryColor,
-        accent: prefs?.accent || emptyTenant.colors.accent
+        accent: business.accentColor || prefs?.accent || emptyTenant.colors.accent
       },
-      theme: prefs?.theme || 'light'
+      theme: business.theme || prefs?.theme || 'light'
     };
   }
 
@@ -233,6 +233,17 @@ export class PosnexStore {
         : null;
     } catch {
       return null;
+    }
+  }
+
+  /** Cambia nombre, colores o tema del negocio abierto sin borrar sus datos cargados. */
+  updateBranding(tenant: Tenant): void {
+    this.tenant.set(tenant);
+
+    try {
+      sessionStorage.setItem(ACTIVE_BUSINESS_KEY, JSON.stringify(tenant));
+    } catch {
+      // Storage is optional.
     }
   }
 

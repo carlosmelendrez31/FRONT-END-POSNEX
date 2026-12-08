@@ -30,7 +30,9 @@ export class BusinessesPage implements OnInit {
     });
   }
   open(business:BusinessResponse):void{
-    if(this.store.tenant().id!==business.id)this.store.saveTenant(this.store.tenantFromBusiness(business,this.auth.email()));
+    const tenant=this.store.tenantFromBusiness(business,this.auth.email());
+    // Si ya estaba abierto solo se refrescan nombre y colores: pudieron cambiar en otro dispositivo.
+    if(this.store.tenant().id!==business.id)this.store.saveTenant(tenant);else this.store.updateBranding(tenant);
     this.router.navigateByUrl(business.type==='Restaurant'?'/restaurant/dashboard':'/dashboard');
   }
   logout():void{this.auth.logout();this.store.clearTenant();this.router.navigateByUrl('/login');}
