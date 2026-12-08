@@ -8,25 +8,39 @@
 h2 { margin: 18px 0 8px; font-size: 18px; font-weight: 650; }
 .card { margin-bottom: 14px; padding: 16px; border: 1px solid #e9e5db; border-radius: 12px; background: #fff;
   h2 { margin-top: 0; } }
-.product { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #e9e5db;
-  > img { width: 60px; height: 60px; border-radius: 9px; object-fit: cover; }
+/* Menú tipo app de entregas: cada categoría es una fila de tarjetas iguales que se desliza a la derecha. */
+.category h2 { display: flex; align-items: baseline; gap: 8px; margin-top: 22px;
+  small { color: #8a867c; font-size: 13px; font-weight: 500; } }
+.shelf { display: grid; grid-auto-flow: column; grid-auto-columns: 152px; gap: 12px; margin: 0 -16px; padding: 4px 16px 14px;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; } }
+.product { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px; border: 1px solid #ebe7de; border-radius: 14px;
+  background: #fff; box-shadow: 0 2px 10px rgb(23 22 20 / 6%); scroll-snap-align: start;
   &.sold-out { opacity: .6; } }
+.product-photo { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(145deg, #2a2723, #171614); color: #d5bd8d; font: 700 40px var(--font-display);
+  img { width: 100%; height: 100%; object-fit: cover; } }
+.in-cart { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px;
+  border-radius: 13px; background: #1f9d55; color: #fff; font-size: 13px; box-shadow: 0 1px 4px rgb(0 0 0 / 25%); }
 .product-info { flex: 1; min-width: 0;
-  strong, span { display: block; overflow-wrap: anywhere; }
-  strong { font-weight: 600; }
-  span { color: #6d6a62; } }
+  strong { display: -webkit-box; min-height: 2.7em; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  span { display: block; margin-top: 2px; color: #25241f; font-weight: 700; } }
+.sold-out-tag { display: grid; place-items: center; min-height: 40px; border-radius: 10px; background: #f1eee8; color: #6d6a62; font-weight: 600; }
 button { min-height: 44px; border: 0; border-radius: 9px; background: none; font: inherit; font-weight: 600;
   &:disabled { opacity: .5; cursor: default; }
   &:focus-visible { outline: 3px solid #b99a62; outline-offset: 2px; } }
-.add, .secondary { padding: 0 14px; border: 1px solid #cfc9bb; background: #fff; }
+.secondary { padding: 0 14px; border: 1px solid #cfc9bb; background: #fff; }
+.add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; border-radius: 10px;
+  background: #1f9d55; color: #fff; i { font-size: 12px; } &:hover { background: #18854a; } }
 .secondary { width: 100%; margin-top: 12px; }
 .link { padding: 0; color: #76592a; font-size: 14px; text-align: left; }
 .primary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px;
   padding: 0 18px; background: #171614; color: #fff; }
 .guest-empty .primary { justify-content: center; }
-.stepper { display: flex; align-items: center; width: auto; margin: 0; padding: 0; border: 1px solid #cfc9bb; border-radius: 9px; background: #fff;
-  button { width: 44px; font-size: 20px; }
-  output { min-width: 22px; text-align: center; font-weight: 600; } }
+.stepper { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 0; padding: 0; border: 2px solid #1f9d55; border-radius: 10px; background: #fff;
+  button { width: 40px; min-height: 36px; color: #1f9d55; font-size: 20px; }
+  output { min-width: 22px; text-align: center; font-weight: 700; } }
 .cart-bar { position: fixed; z-index: 2; inset: auto 0 0; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3dfd5;
   button { max-width: 588px; margin: 0 auto; } }
 .line { display: flex; justify-content: space-between; gap: 14px; padding: 5px 0;

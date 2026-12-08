@@ -9,29 +9,37 @@
 
     @if (!checkout()) {
       @for (category of categories(); track category.name) {
-        <section [attr.aria-label]="category.name">
-          <h2>{{ category.name }}</h2>
-          @for (product of category.products; track product.id) {
-            <article class="product" [class.sold-out]="!product.maximumQuantity">
-              @if (product.imageUrl) { <img [src]="product.imageUrl" alt="" loading="lazy"> }
-              <div class="product-info">
-                <strong>{{ product.name }}</strong>
-                <span>{{ money(product.price) }}</span>
-              </div>
-              @if (!product.maximumQuantity) {
-                <small>Agotado</small>
-              } @else if (cart().get(product.id); as quantity) {
-                <div class="stepper">
-                  <button type="button" (click)="change(product, -1)" [attr.aria-label]="'Quitar ' + product.name">−</button>
-                  <output>{{ quantity }}</output>
-                  <button type="button" (click)="change(product, 1)" [disabled]="quantity >= product.maximumQuantity"
-                    [attr.aria-label]="'Agregar otro ' + product.name">+</button>
+        <section class="category" [attr.aria-label]="category.name">
+          <h2>{{ category.name }} <small>{{ category.products.length }}</small></h2>
+          <div class="shelf">
+            @for (product of category.products; track product.id) {
+              <article class="product" [class.sold-out]="!product.maximumQuantity">
+                <div class="product-photo">
+                  @if (product.imageUrl) { <img [src]="product.imageUrl" [alt]="product.name" loading="lazy"> }
+                  @else { <span aria-hidden="true">{{ product.name.slice(0, 1) }}</span> }
+                  @if (cart().get(product.id); as quantity) { <b class="in-cart" aria-hidden="true">{{ quantity }}</b> }
                 </div>
-              } @else {
-                <button type="button" class="add" (click)="change(product, 1)" [attr.aria-label]="'Agregar ' + product.name">Agregar</button>
-              }
-            </article>
-          }
+                <div class="product-info">
+                  <strong>{{ product.name }}</strong>
+                  <span>{{ money(product.price) }}</span>
+                </div>
+                @if (!product.maximumQuantity) {
+                  <small class="sold-out-tag">Agotado</small>
+                } @else if (cart().get(product.id); as quantity) {
+                  <div class="stepper">
+                    <button type="button" (click)="change(product, -1)" [attr.aria-label]="'Quitar ' + product.name">−</button>
+                    <output>{{ quantity }}</output>
+                    <button type="button" (click)="change(product, 1)" [disabled]="quantity >= product.maximumQuantity"
+                      [attr.aria-label]="'Agregar otro ' + product.name">+</button>
+                  </div>
+                } @else {
+                  <button type="button" class="add" (click)="change(product, 1)" [attr.aria-label]="'Agregar ' + product.name">
+                    <i class="pi pi-plus" aria-hidden="true"></i> Agregar
+                  </button>
+                }
+              </article>
+            }
+          </div>
         </section>
       } @empty { <p class="guest-empty">Este negocio todavía no tiene productos en su menú.</p> }
 
