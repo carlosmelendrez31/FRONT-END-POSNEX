@@ -89,7 +89,7 @@
   } @else {
     <!-- Mis mesas -->
     @if (notice()) { <p class="notice" role="status"><i class="pi pi-check-circle" aria-hidden="true"></i> {{ notice() }}</p> }
-    @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+    @if (error() && !charge()) { <p class="guest-error" role="alert">{{ error() }}</p> }
     <button type="button" class="primary new" (click)="newComanda()"><span><i class="pi pi-plus" aria-hidden="true"></i> Nueva comanda</span><i class="pi pi-arrow-right" aria-hidden="true"></i></button>
 
     <h2>Mesas abiertas <small class="count">{{ open().length }}</small></h2>
@@ -119,9 +119,64 @@
         <article class="card comanda delivered compact">
           <header><div><strong class="table">{{ order.tableName }}</strong><small>#{{ short(order.folio) }} · {{ hour(order.createdAt) }}</small></div>
             <span class="state">{{ money(order.total) }}</span></header>
-          <p class="hint">El encargado la cobra en caja.</p>
+          @if (!session()?.canCharge) {
+            <p class="hint">Se cobra en caja.</p>
+          } @else if (charge()?.orderId === order.id) {
+            @let c = charge()!;
+            <div class="charge">
+              <p class="charge-title" [id]="'pay-' + order.id">¿Cómo paga {{ order.tableName }}?</p>
+              <div class="pay-options" role="radiogroup" [attr.aria-labelledby]="'pay-' + order.id">
+                <button type="button" role="radio" class="pay-option" [attr.aria-checked]="c.method === 'cash'" (click)="setCharge({ method: 'cash' })">
+                  <i class="pi pi-money-bill" aria-hidden="true"></i><span><strong>Efectivo</strong><small>Recibes el dinero en la mesa</small></span>
+                </button>
+                <button type="button" role="radio" class="pay-option" [attr.aria-checked]="c.method === 'transfer'" (click)="setCharge({ method: 'transfer' })">
+                  <i class="pi pi-building-columns" aria-hidden="true"></i><span><strong>Transferencia</strong><small>El cliente te enseña el comprobante</small></span>
+                </button>
+              </div>
+              @if (c.method === 'cash') {
+                <label>¿Con cuánto paga? (opcional)
+                  <input type="number" inputmode="decimal" min="0" step="0.01" [ngModel]="c.received" (ngModelChange)="setCharge({ received: $event ?? '' })" [placeholder]="money(order.total)">
+                </label>
+                @if (changeDue(order); as due) {
+                  <p class="change" [class.short]="due < 0">{{ due < 0 ? 'Faltan ' + money(-due) : 'Cambio: ' + money(due) }}</p>
+                }
+              } @else {
+                @if (session()?.transferTo; as account) {
+                  <dl class="transfer-data">
+                    <div><span><dt>CLABE · {{ account.bank }}</dt><dd>{{ groupClabe(account.clabe) }}</dd></span>
+                      <button type="button" (click)="copyClabe(account.clabe)">{{ copied() ? 'Copiada' : 'Copiar' }}</button></div>
+                    <div><span><dt>A nombre de</dt><dd>{{ account.holder }}</dd></span></div>
+                  </dl>
+                } @else { <p class="hint">Pide al encargado los datos de la cuenta del negocio.</p> }
+                <label>Referencia o folio de la transferencia (opcional)
+                  <input type="text" maxlength="250" [ngModel]="c.reference" (ngModelChange)="setCharge({ reference: $event })" placeholder="Ej. 4821 o nombre del cliente">
+                </label>
+                <p class="hint">Cobra solo cuando veas la transferencia hecha en el teléfono del cliente.</p>
+              }
+              @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+              <div class="charge-actions">
+                <button type="button" class="primary" (click)="collect(order)" [disabled]="busy() === order.id">
+                  <span>{{ busy() === order.id ? 'Cobrando…' : 'Cobrar ' + money(order.total) }}</span>
+                  <span>{{ c.method === 'cash' ? 'Efectivo' : 'Transferencia' }}</span>
+                </button>
+                <button type="button" class="link" (click)="charge.set(null); error.set('')">Ahora no</button>
+              </div>
+            </div>
+          } @else {
+            <button type="button" class="primary pay" (click)="startCharge(order)" [disabled]="!!busy()">
+              <span><i class="pi pi-wallet" aria-hidden="true"></i> Cobrar</span><span>{{ money(order.total) }}</span>
+            </button>
+          }
         </article>
       }
+    }
+
+    @if (collected().total) {
+      <section class="card collected" aria-label="Lo que cobraste">
+        <h2>Cobraste hoy <strong>{{ money(collected().total) }}</strong></h2>
+        <div class="line"><span>Efectivo · entrégalo en caja</span><span>{{ money(collected().cash) }}</span></div>
+        <div class="line"><span>Transferencias</span><span>{{ money(collected().transfer) }}</span></div>
+      </section>
     }
 
     @if (closed().length) {

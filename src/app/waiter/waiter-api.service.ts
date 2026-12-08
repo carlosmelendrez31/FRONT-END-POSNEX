@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/api.config';
-import { RestaurantMenuItemResponse, RestaurantOrderResponse, SaveComandaRequest, WaiterSession } from '../core/restaurant-api.models';
+import { RestaurantMenuItemResponse, RestaurantOrderResponse, SaveComandaRequest, WaiterCheckoutRequest, WaiterSession } from '../core/restaurant-api.models';
 
 /** Lo que el mesero puede hacer con su cuenta: ver el menú y manejar sus comandas. */
 @Injectable({ providedIn: 'root' })
@@ -24,5 +24,8 @@ export class WaiterApiService {
   }
   served(orderId: string): Observable<RestaurantOrderResponse> {
     return this.http.post<RestaurantOrderResponse>(`${this.baseUrl}/orders/${orderId}/served`, null);
+  }
+  checkout(orderId: string, request: WaiterCheckoutRequest): Observable<RestaurantOrderResponse> {
+    return this.http.post<RestaurantOrderResponse>(`${this.baseUrl}/orders/${orderId}/checkout`, request);
   }
 }

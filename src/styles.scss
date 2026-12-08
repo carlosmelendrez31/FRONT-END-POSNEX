@@ -175,3 +175,26 @@ body{min-width:0}
 .login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 18px; padding: 4px; border-radius: 10px; background: #f3f1ec;
   button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border: 0; border-radius: 7px; background: none; color: #6d6a62; font-size: 12px; font-weight: 600;
     &.active { background: #fff; color: #25241f; box-shadow: 0 1px 4px rgb(0 0 0 / 10%); } } }
+
+/* Meseros: quién cobra la cuenta. */
+.charge-policy { display: grid; gap: 14px; margin-bottom: 18px; padding: 18px 20px;
+  h2 { margin: 0 0 4px; font-size: 17px; }
+  p { margin: 0; color: #6d6a62; font-size: 13px; } }
+.charge-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;
+  button { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 2px solid #e3dfd5; border-radius: 10px; background: #fff; text-align: left; cursor: pointer;
+    > i { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; background: #f3f1ec; color: #45433d; }
+    strong, small { display: block; }
+    small { margin-top: 3px; color: #6d6a62; font-size: 12px; line-height: 1.4; }
+    &[aria-checked=true] { border-color: #2f6b4a; background: #f3f8f4; > i { background: #2f6b4a; color: #fff; } }
+    &:disabled { cursor: default; opacity: .75; } } }
+.charge-policy-note { color: #2f6b4a !important; font-weight: 600; }
+/* Pedidos: cobrar en caja. */
+.paid-with { margin-top: 4px; }
+.pay-modal-total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 14px; padding: 12px 14px; border-radius: 9px; background: #f7f5f0;
+  strong { font-size: 22px; } }
+.pay-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;
+  button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 2px solid #e3dfd5; border-radius: 10px; background: #fff; font-weight: 600; cursor: pointer;
+    i { font-size: 18px; }
+    &.selected { border-color: #2f6b4a; background: #f3f8f4; color: #2f6b4a; } } }
+.pay-change { margin: -4px 0 12px; padding: 8px 12px; border-radius: 8px; background: #e3f4e9; color: #1d6b3d; font-weight: 700;
+  &.short { background: #fbeae7; color: #8c241a; } }

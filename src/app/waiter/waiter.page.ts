@@ -26,6 +26,14 @@ interface Draft {
   cart: Map<string, number>;
 }
 
+/** Cobro que el mesero está capturando en la mesa. */
+interface Charge {
+  orderId: string;
+  method: 'cash' | 'transfer';
+  received: string;
+  reference: string;
+}
+
 /** Pantalla del mesero: sus mesas abiertas y la comanda con el menú en tarjetas. */
 @Component({
   standalone: true,
@@ -50,12 +58,25 @@ export class WaiterPage implements OnInit {
   readonly notice = signal('');
   readonly confirmCancel = signal('');
   readonly loadError = signal('');
+  readonly charge = signal<Charge | null>(null);
+  readonly copied = signal(false);
   query = '';
   readonly search = signal('');
 
   readonly open = computed(() => this.orders().filter(order => OPEN.includes(order.status)));
   readonly served = computed(() => this.orders().filter(order => order.status === 'delivered'));
   readonly closed = computed(() => this.orders().filter(order => ['completed', 'cancelled'].includes(order.status)));
+  /** Lo que el mesero cobró en sus mesas: el efectivo lo entrega en caja. */
+  readonly collected = computed(() => {
+    let cash = 0, transfer = 0;
+    for (const order of this.orders()) {
+      for (const payment of order.payments) {
+        if (!payment.byWaiter) continue;
+        if (payment.method === 'cash') cash += payment.amount; else transfer += payment.amount;
+      }
+    }
+    return { cash, transfer, total: cash + transfer };
+  });
   /** Mesas con comanda abierta: para avisar si eligen una ocupada. */
   readonly busyTables = computed(() => new Set(this.open().map(order => order.tableName)));
 
@@ -202,18 +223,53 @@ export class WaiterPage implements OnInit {
     this.act(order, this.api.cancel(order.id), `${order.tableName}: comanda cancelada.`);
   }
 
+  startCharge(order: RestaurantOrderResponse): void {
+    this.reset();
+    this.copied.set(false);
+    this.charge.set({ orderId: order.id, method: 'cash', received: '', reference: '' });
+  }
+
+  setCharge(patch: Partial<Charge>): void { this.charge.update(charge => charge && { ...charge, ...patch }); }
+
+  /** Cuánto devolver si paga en efectivo con un billete mayor; negativo si le falta. */
+  changeDue(order: RestaurantOrderResponse): number | null {
+    const received = Number(this.charge()?.received);
+    return this.charge()?.received && Number.isFinite(received) ? Math.round((received - order.total) * 100) / 100 : null;
+  }
+
+  groupClabe(clabe: string): string { return clabe.replace(/(\d{3})(\d{3})(\d{11})(\d)/, '$1 $2 $3 $4'); }
+
+  copyClabe(clabe: string): void {
+    navigator.clipboard?.writeText(clabe).then(() => this.copied.set(true), () => undefined);
+  }
+
+  collect(order: RestaurantOrderResponse): void {
+    const charge = this.charge();
+    if (!charge || charge.orderId !== order.id) return;
+    const change = this.changeDue(order);
+    if (charge.method === 'cash' && change !== null && change < 0) {
+      this.error.set(`Faltan ${this.money(-change)} para completar el pago.`);
+      return;
+    }
+    const label = charge.method === 'cash' ? 'en efectivo' : 'por transferencia';
+    const extra = charge.method === 'cash' && change ? ` Entrega ${this.money(change)} de cambio.` : '';
+    this.act(order, this.api.checkout(order.id, { method: charge.method, reference: charge.reference.trim() || null }),
+      `${order.tableName}: cobrada ${label} (${this.money(order.total)}).${extra}`, () => this.charge.set(null));
+  }
+
   logout(): void {
     this.auth.logout();
     this.router.navigateByUrl('/login?mesero=1');
   }
 
-  private act(order: RestaurantOrderResponse, request: ReturnType<WaiterApiService['served']>, message: string): void {
+  private act(order: RestaurantOrderResponse, request: ReturnType<WaiterApiService['served']>, message: string,
+    done?: () => void): void {
     if (this.busy()) return;
     this.busy.set(order.id);
     this.notice.set('');
     this.error.set('');
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: saved => { this.busy.set(''); this.confirmCancel.set(''); this.put(saved); this.notice.set(message); },
+      next: saved => { this.busy.set(''); this.confirmCancel.set(''); this.put(saved); this.notice.set(message); done?.(); },
       error: error => { this.busy.set(''); this.confirmCancel.set(''); this.handle(error, 'No se pudo cambiar la comanda.'); this.loadOrders(); }
     });
   }
@@ -222,7 +278,7 @@ export class WaiterPage implements OnInit {
     this.orders.update(orders => [order, ...orders.filter(item => item.id !== order.id)]);
   }
 
-  private reset(): void { this.notice.set(''); this.error.set(''); this.confirmCancel.set(''); }
+  private reset(): void { this.notice.set(''); this.error.set(''); this.confirmCancel.set(''); this.charge.set(null); }
 
   private handle(error: unknown, fallback: string, loading = false): void {
     if (error instanceof HttpErrorResponse && error.status === 403) {

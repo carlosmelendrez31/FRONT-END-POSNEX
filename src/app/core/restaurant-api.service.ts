@@ -10,6 +10,7 @@ import {
   CreateWaiterRequest,
   RestaurantMenuItemResponse,
   RestaurantOrderResponse,
+  RestaurantSettings,
   UpdateWaiterRequest,
   WaiterResponse
 } from './restaurant-api.models';
@@ -104,5 +105,13 @@ export class RestaurantApiService {
       `${this.restaurantUrl(businessId)}/orders/${orderId}/checkout`,
       request
     );
+  }
+
+  getSettings(businessId: string): Observable<RestaurantSettings> {
+    return this.http.get<RestaurantSettings>(`${this.restaurantUrl(businessId)}/settings`);
+  }
+
+  updateSettings(businessId: string, request: RestaurantSettings): Observable<RestaurantSettings> {
+    return this.http.put<RestaurantSettings>(`${this.restaurantUrl(businessId)}/settings`, request);
   }
 }

@@ -44,3 +44,18 @@
   summary { cursor: pointer; font-weight: 650; }
   .line { font-size: 14px; } }
 @media (min-width: 700px) { .actions { grid-template-columns: 2fr 1fr 1fr; .add { grid-column: auto; } } }
+
+/* Cobro en la mesa (cuando el restaurante deja cobrar al mesero). */
+.pay { margin-top: 12px; span { display: flex; align-items: center; gap: 8px; } }
+.charge { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e3dfd5;
+  label { margin-top: 12px; }
+  .transfer-data { margin-top: 12px; }
+  .hint { margin-top: 8px; } }
+.charge-title { margin: 0 0 10px; font-weight: 700; }
+.change { margin: 8px 0 0; padding: 9px 12px; border-radius: 9px; background: #e3f4e9; color: #1d6b3d; font-weight: 700;
+  &.short { background: #fbeae7; color: #8c241a; } }
+.charge-actions { display: grid; gap: 6px; margin-top: 14px;
+  .link { min-height: 42px; border: 0; background: none; color: #6d6a62; font-weight: 600; text-decoration: underline; } }
+.collected { margin-top: 16px; border-left: 5px solid #1f9d55;
+  h2 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+  .line { font-size: 14px; } }

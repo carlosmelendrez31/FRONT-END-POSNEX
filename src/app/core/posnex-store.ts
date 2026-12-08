@@ -95,6 +95,8 @@ export interface RestaurantOrder {
   note?: string;
   status: OrderStatus;
   createdAt: string;
+  /** Cómo se cobró y si lo cobró el mesero en la mesa. */
+  paidWith?: string;
 }
 
 const emptyTenant: Tenant = {
