@@ -66,3 +66,31 @@ app-address-map { display: block; margin-top: 12px; }
     &.done { color: #25241f; &::before { border-color: #2f6b4a; background: #2f6b4a; } }
     &[aria-current] { font-weight: 700; } } }
 form > .primary { margin-top: 16px; }
+.pay-options { display: grid; gap: 10px; }
+.pay-option { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 2px solid #e3dfd5; border-radius: 12px;
+  background: #fff; text-align: left;
+  > i { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: #f3f1ec; color: #45433d; font-size: 17px; }
+  span { flex: 1; min-width: 0; }
+  strong, small { display: block; }
+  small { margin-top: 2px; color: #6d6a62; font-size: 13px; font-weight: 500; }
+  &::after { content: ''; flex: none; width: 20px; height: 20px; border: 2px solid #cfc9bb; border-radius: 50%; }
+  &[aria-checked=true] { border-color: #1f9d55; background: #f3fbf6;
+    > i { background: #1f9d55; color: #fff; }
+    &::after { border: 6px solid #1f9d55; } } }
+/* Datos para transferir y comprobante, en el seguimiento del pedido. */
+.pay-card { border-color: #cfe0f5; background: #f7faff; }
+.pay-status { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 5px 11px; border-radius: 99px; font-size: 13px; font-weight: 700;
+  &.awaiting_proof { background: #fdf1d5; color: #6b4a08; }
+  &.in_review { background: #e6effb; color: #234a86; }
+  &.confirmed { background: #e3f4e9; color: #1d6b3d; }
+  &.rejected { background: #fbeae7; color: #8c241a; } }
+.transfer-data { margin: 0; display: grid; gap: 8px;
+  div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #dde6f2; border-radius: 10px; background: #fff; }
+  dt { color: #6d6a62; font-size: 12px; font-weight: 600; }
+  dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  button { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid #cfc9bb; background: #fff; font-size: 13px; } }
+.receipt-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.upload { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 14px; border-radius: 12px;
+  background: #1f9d55; color: #fff; font-weight: 700; cursor: pointer;
+  &.disabled { opacity: .6; pointer-events: none; } }
+.receipt-input:focus-visible + .upload { outline: 3px solid #b99a62; outline-offset: 2px; }

@@ -1,4 +1,15 @@
 export type OrderStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type PaymentMethod = 'cash' | 'transfer';
+/** on_delivery: efectivo al recibir. Las demás son de transferencia. */
+export type PaymentStatus = 'on_delivery' | 'awaiting_proof' | 'in_review' | 'confirmed' | 'rejected';
+export interface TransferAccount { clabe: string; bank: string; holder: string; }
+export interface OrderPayment {
+  method: PaymentMethod; status: PaymentStatus; reference: string; transferTo: TransferAccount | null;
+  rejectionReason: string | null; reviewedAt: string | null;
+}
+export interface PaymentSettings { acceptsTransfers: boolean; transferAccount: TransferAccount | null; }
+export interface UpdatePaymentSettings { acceptsTransfers: boolean; clabe: string; bank: string; holder: string; }
+
 export type DeliveryStage = 'searching' | 'assigned' | 'on_the_way' | 'arriving' | 'delivered';
 
 /** Entrega de demostración calculada por la API. No existe en Uber Direct. */
@@ -12,6 +23,8 @@ export interface MenuProduct {
 export interface PublicMenu {
   businessName: string; businessType: string; primaryColor: string; secondaryColor: string;
   logoUrl: string | null; products: MenuProduct[];
+  /** Las versiones anteriores de la API no lo mandan: solo efectivo. */
+  paymentMethods?: PaymentMethod[];
 }
 
 export interface CustomerAddress {
@@ -23,20 +36,21 @@ export interface OrderItem { productId: string; productName: string; quantity: n
 
 export interface NewGuestOrder {
   clientRequestId: string; customerName: string; customerPhone: string; address: CustomerAddress;
-  note: string | null; items: { productId: string; quantity: number }[];
+  note: string | null; items: { productId: string; quantity: number }[]; paymentMethod: PaymentMethod;
 }
 
 /** Lo que ve el cliente invitado. */
 export interface GuestOrder {
   trackingToken: string; folio: string; businessName: string; status: OrderStatus; total: number;
   address: CustomerAddress | null; simulatedDelivery: SimulatedDelivery | null; items: OrderItem[]; createdAt: string;
+  payment?: OrderPayment;
 }
 
 /** Lo que ve el negocio. */
 export interface CustomerOrder {
   id: string; folio: string; status: OrderStatus; total: number; customerName: string; customerPhone: string;
   address: CustomerAddress | null; note: string | null; simulatedDelivery: SimulatedDelivery | null;
-  items: OrderItem[]; createdAt: string; acceptedAt: string | null;
+  items: OrderItem[]; createdAt: string; acceptedAt: string | null; payment?: OrderPayment;
 }
 
 export interface OrderLink { code: string | null; url: string | null; }
@@ -48,6 +62,17 @@ export const STAGE_LABELS: Record<DeliveryStage, string> = {
   arriving: 'El repartidor está llegando',
   delivered: 'Entregado'
 };
+
+export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
+  on_delivery: 'Efectivo al recibir',
+  awaiting_proof: 'Esperando comprobante',
+  in_review: 'Comprobante por revisar',
+  confirmed: 'Transferencia confirmada',
+  rejected: 'Comprobante rechazado'
+};
+
+/** La CLABE en grupos para leerla y dictarla sin equivocarse. */
+export const groupClabe = (clabe: string): string => clabe.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4');
 
 const currency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 export const money = (value: number): string => currency.format(value);

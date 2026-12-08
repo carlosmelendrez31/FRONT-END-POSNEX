@@ -6,11 +6,12 @@ import { AuthApiService } from '../core/auth-api.service';
 import { BusinessApiService } from '../core/business-api.service';
 import { BusinessResponse } from '../core/business-api.models';
 import { PosnexStore } from '../core/posnex-store';
+import { PaymentSettingsComponent } from '../customer-orders/payment-settings.component';
 
 /** Identidad del negocio: nombre, colores y tema. Se guarda en la API y se aplica al momento. */
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PaymentSettingsComponent],
   template: `
 <div class="page-head">
   <div>
@@ -57,6 +58,8 @@ import { PosnexStore } from '../core/posnex-store';
     </form>
   }
 </section>
+
+<app-payment-settings [businessId]="store.tenant().id" />
 `,
   styles: `
 .settings-panel{max-width:620px;padding:24px}

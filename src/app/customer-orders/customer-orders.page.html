@@ -35,7 +35,51 @@
       <span class="state">{{ statusLabels[order.status] }}</span>
     </header>
     <ul>@for (item of order.items; track item.productId) { <li><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></li> }</ul>
-    <p class="order-total"><span>Total en efectivo</span><strong>{{ money(order.total) }}</strong></p>
+    <p class="order-total"><span>{{ isTransfer(order) ? 'Total por transferencia' : 'Total en efectivo' }}</span><strong>{{ money(order.total) }}</strong></p>
+    @if (order.payment; as payment) {
+      @if (payment.method === 'transfer') {
+        <div class="payment" [class]="'payment ' + payment.status">
+          <div class="payment-head">
+            <i class="pi pi-building-columns" aria-hidden="true"></i>
+            <span><strong>{{ paymentLabels[payment.status] }}</strong>
+              <small>Referencia {{ payment.reference }}@if (payment.transferTo; as account) { · {{ account.bank }} ****{{ account.clabe.slice(-4) }} }</small></span>
+            @if (payment.status !== 'awaiting_proof') {
+              <button type="button" class="button button-light" [disabled]="receiptBusy() === order.id" (click)="toggleReceipt(order)">
+                {{ receipts()[order.id] ? 'Ocultar comprobante' : receiptBusy() === order.id ? 'Abriendo...' : 'Ver comprobante' }}
+              </button>
+            }
+          </div>
+          @if (payment.status === 'awaiting_proof') { <p class="payment-note">El cliente todavía no sube su comprobante.</p> }
+          @if (payment.status === 'rejected') { <p class="payment-note">Lo rechazaste: {{ payment.rejectionReason }}. Esperando otro comprobante.</p> }
+          @if (receipts()[order.id]; as receipt) {
+            @if (receipt.pdf) {
+              <a class="receipt-pdf" [href]="receipt.url" [download]="'comprobante-' + payment.reference + '.pdf'">
+                <i class="pi pi-file-pdf" aria-hidden="true"></i><span><strong>Comprobante en PDF</strong><small>Toca para descargarlo y verlo</small></span>
+              </a>
+            } @else { <img class="receipt-view" [src]="receipt.url" alt="Comprobante de transferencia del cliente"> }
+          }
+          @if (payment.status === 'in_review') {
+            <p class="payment-note">Revisa en tu banca que llegó {{ money(order.total) }} antes de confirmar.</p>
+            @if (rejecting() === order.id) {
+              <form class="reject-form" (ngSubmit)="rejectPayment(order)">
+                <label>¿Por qué lo rechazas? El cliente verá este motivo.
+                  <input name="reason" [(ngModel)]="rejectReason" maxlength="250" placeholder="El monto no coincide, no ha llegado…" required>
+                </label>
+                <div class="order-actions">
+                  <button type="submit" class="button button-dark" [disabled]="!!busyOrder() || !rejectReason.trim()">Rechazar comprobante</button>
+                  <button type="button" class="button button-light" (click)="rejecting.set('')">Volver</button>
+                </div>
+              </form>
+            } @else {
+              <div class="order-actions">
+                <button type="button" class="button button-pay" [disabled]="!!busyOrder()" (click)="confirmPayment(order)"><i class="pi pi-check" aria-hidden="true"></i> Confirmar pago</button>
+                <button type="button" class="button button-light" [disabled]="!!busyOrder()" (click)="startReject(order)">Rechazar comprobante</button>
+              </div>
+            }
+          }
+        </div>
+      }
+    }
     @if (order.note) { <p><strong>Nota:</strong> {{ order.note }}</p> }
     @if (order.address; as address) {
       <p><strong>Entregar en:</strong> {{ addressLine(address) }}{{ address.references ? '. ' + address.references : '' }}
@@ -50,7 +94,9 @@
         <button type="button" class="button button-dark" [disabled]="!!busyOrder()" (click)="change(order, 'accept')">Aceptar pedido</button>
         <button type="button" class="button button-light" [disabled]="!!busyOrder()" (click)="change(order, 'cancel')">Rechazar</button>
       } @else {
-        <button type="button" class="button button-dark" [disabled]="!!busyOrder()" (click)="change(order, 'complete')">Entregado y cobrado</button>
+        <button type="button" class="button button-dark" [disabled]="!!busyOrder() || isTransfer(order) && order.payment?.status !== 'confirmed'"
+          [title]="isTransfer(order) && order.payment?.status !== 'confirmed' ? 'Confirma la transferencia primero' : ''"
+          (click)="change(order, 'complete')">{{ isTransfer(order) ? 'Entregado' : 'Entregado y cobrado' }}</button>
         <button type="button" class="button button-light" [disabled]="!!busyOrder()" (click)="change(order, 'cancel')">Cancelar</button>
       }
     </div>
@@ -60,10 +106,10 @@
 @if (closed().length) {
   <h2 class="list-heading">Anteriores</h2>
   <section class="panel table-wrap"><table>
-    <thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>TOTAL</th><th>ESTADO</th></tr></thead>
+    <thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>TOTAL</th><th>PAGO</th><th>ESTADO</th></tr></thead>
     <tbody>@for (order of closed(); track order.id) {
       <tr><td>{{ order.folio.slice(-6).toUpperCase() }}</td><td>{{ order.customerName }}</td><td>{{ order.createdAt | date: 'd/MM/y, h:mm a' }}</td>
-        <td class="amount-cell">{{ money(order.total) }}</td><td>{{ statusLabels[order.status] }}</td></tr>
+        <td class="amount-cell">{{ money(order.total) }}</td><td>{{ isTransfer(order) ? 'Transferencia' : 'Efectivo' }}</td><td>{{ statusLabels[order.status] }}</td></tr>
     }</tbody>
   </table></section>
 }

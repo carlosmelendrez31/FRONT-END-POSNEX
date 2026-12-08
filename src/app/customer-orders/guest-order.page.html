@@ -5,6 +5,8 @@
       <div><h1>{{ order.businessName }}</h1><p>Pedido {{ order.folio.slice(-6).toUpperCase() }}</p></div>
     </header>
 
+    @if (payFirst()) { <ng-container [ngTemplateOutlet]="pay" /> }
+
     <section class="card" aria-live="polite">
       <h2>{{ title() }}</h2>
       @if (order.status === 'pending') { <p class="hint">Esta página se actualiza sola.</p> }
@@ -26,15 +28,60 @@
       @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
     </section>
 
+    @if (!payFirst()) { <ng-container [ngTemplateOutlet]="pay" /> }
+
     <section class="card">
       <h2>Tu pedido</h2>
       @for (item of order.items; track item.productId) {
         <div class="line"><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></div>
       }
-      <div class="line total"><span>Total en efectivo</span><span>{{ money(order.total) }}</span></div>
+      <div class="line total"><span>{{ order.payment?.method === 'transfer' ? 'Total por transferencia' : 'Total en efectivo' }}</span><span>{{ money(order.total) }}</span></div>
       @if (order.address; as address) { <p class="hint">{{ addressLine(address) }}</p> }
     </section>
     <p class="hint center">Guarda esta página para volver a consultar tu pedido.</p>
+
+    <ng-template #pay>
+    @if (order.payment; as payment) {
+      @if (payment.method === 'transfer' && payment.transferTo; as account) {
+        <section class="card pay-card" aria-labelledby="transfer-title" aria-live="polite">
+          <h2 id="transfer-title">Pago por transferencia</h2>
+          <p class="pay-status" [class]="payment.status">{{ paymentLabels[payment.status] }}</p>
+          @if (payment.status === 'rejected' && payment.rejectionReason) {
+            <p class="guest-error" role="alert"><strong>{{ order.businessName }} no pudo confirmarlo:</strong> {{ payment.rejectionReason }}. Sube otro comprobante.</p>
+          }
+          @if (payment.status === 'confirmed') {
+            <p class="hint">{{ order.businessName }} ya vio tu transferencia. No tienes que hacer nada más.</p>
+          } @else {
+            @if (payment.status !== 'in_review') {
+              <p class="hint">Transfiere el monto exacto y escribe la referencia en el concepto.</p>
+            }
+            <dl class="transfer-data">
+              <div><span><dt>CLABE · {{ account.bank }}</dt><dd>{{ groupClabe(account.clabe) }}</dd></span>
+                <button type="button" (click)="copy(account.clabe, 'CLABE')">{{ copied() === 'CLABE' ? 'Copiada' : 'Copiar' }}</button></div>
+              <div><span><dt>Titular</dt><dd>{{ account.holder }}</dd></span></div>
+              <div><span><dt>Monto</dt><dd>{{ money(order.total) }}</dd></span>
+                <button type="button" (click)="copy(order.total.toFixed(2), 'Monto')">{{ copied() === 'Monto' ? 'Copiado' : 'Copiar' }}</button></div>
+              <div><span><dt>Concepto / referencia</dt><dd>{{ payment.reference }}</dd></span>
+                <button type="button" (click)="copy(payment.reference, 'Referencia')">{{ copied() === 'Referencia' ? 'Copiada' : 'Copiar' }}</button></div>
+            </dl>
+            @if (!finished()) {
+              <input #receipt id="receipt" class="receipt-input" type="file" accept="image/*,application/pdf"
+                (change)="upload(receipt)" [disabled]="uploading()">
+              <label for="receipt" class="upload" [class.disabled]="uploading()">
+                <i class="pi" [class.pi-upload]="!uploading()" [class.pi-spin]="uploading()" [class.pi-spinner]="uploading()" aria-hidden="true"></i>
+                {{ uploading() ? 'Subiendo comprobante...' : payment.status === 'awaiting_proof' ? 'Subir comprobante' : 'Subir otro comprobante' }}
+              </label>
+              <p class="hint center">Foto o PDF, hasta 5 MB.</p>
+            }
+            @if (payment.status === 'in_review') {
+              <p class="hint" role="status">Recibimos tu comprobante. {{ order.businessName }} lo está revisando.</p>
+            }
+          }
+          @if (uploadError()) { <p class="guest-error" role="alert">{{ uploadError() }}</p> }
+        </section>
+      }
+    }
+    </ng-template>
   } @else if (error()) {
     <section class="card guest-empty" role="alert">
       <p>{{ error() }}</p><button type="button" class="primary" (click)="refresh()">Reintentar</button>

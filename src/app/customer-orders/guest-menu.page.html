@@ -58,7 +58,22 @@
           <div class="line"><span>{{ line.quantity }} × {{ line.product.name }}</span><span>{{ money(line.quantity * line.product.price) }}</span></div>
         }
         <div class="line total"><span>Total</span><span>{{ money(total()) }}</span></div>
-        <p class="hint">Pagas en efectivo al recibirlo.</p>
+      </section>
+
+      <section class="card" aria-labelledby="pay-title">
+        <h2 id="pay-title">¿Cómo vas a pagar?</h2>
+        <div class="pay-options" role="radiogroup" aria-labelledby="pay-title">
+          <button type="button" role="radio" class="pay-option" [attr.aria-checked]="paymentMethod() === 'cash'" (click)="paymentMethod.set('cash')">
+            <i class="pi pi-money-bill" aria-hidden="true"></i>
+            <span><strong>Efectivo</strong><small>Pagas al recibir tu pedido.</small></span>
+          </button>
+          @if (acceptsTransfers()) {
+            <button type="button" role="radio" class="pay-option" [attr.aria-checked]="paymentMethod() === 'transfer'" (click)="paymentMethod.set('transfer')">
+              <i class="pi pi-building-columns" aria-hidden="true"></i>
+              <span><strong>Transferencia</strong><small>Te damos la CLABE al confirmar y subes tu comprobante.</small></span>
+            </button>
+          }
+        </div>
       </section>
 
       <form class="card" [formGroup]="form" (ngSubmit)="send()" novalidate>

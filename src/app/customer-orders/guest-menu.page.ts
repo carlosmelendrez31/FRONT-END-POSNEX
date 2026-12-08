@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, map, of, Subscription, switchMap } from 'rxjs';
 import { AddressMapComponent, MapPoint } from './address-map.component';
 import { CustomerOrdersApiService, describeOrderError } from './customer-orders-api.service';
-import { MenuProduct, money, NewGuestOrder, PublicMenu } from './customer-orders.models';
+import { MenuProduct, money, NewGuestOrder, PaymentMethod, PublicMenu } from './customer-orders.models';
 
 const GEOCODER = 'https://nominatim.openstreetmap.org';
 
@@ -50,6 +50,8 @@ export class GuestMenuPage {
   readonly locating = signal(false);
   readonly searching = signal(false);
   readonly mapMessage = signal('');
+  readonly paymentMethod = signal<PaymentMethod>('cash');
+  readonly acceptsTransfers = computed(() => this.menu()?.paymentMethods?.includes('transfer') ?? false);
 
   readonly form = inject(FormBuilder).nonNullable.group({
     customerName: ['', [Validators.required, Validators.maxLength(120)]],
@@ -86,6 +88,7 @@ export class GuestMenuPage {
     this.api.getMenu(this.code).subscribe({
       next: menu => {
         this.menu.set(menu);
+        if (!menu.paymentMethods?.includes(this.paymentMethod())) this.paymentMethod.set('cash');
         // Al recargar tras un rechazo, el carrito se ajusta a lo que sigue disponible.
         this.cart.update(cart => new Map(menu.products
           .map(product => [product.id, Math.min(cart.get(product.id) ?? 0, product.maximumQuantity)] as const)
@@ -242,10 +245,11 @@ export class GuestMenuPage {
         state: value.state, references: value.references || null,
         latitude: this.point()?.latitude ?? null, longitude: this.point()?.longitude ?? null
       },
-      items: this.lines().map(line => ({ productId: line.product.id, quantity: line.quantity }))
+      items: this.lines().map(line => ({ productId: line.product.id, quantity: line.quantity })),
+      paymentMethod: this.paymentMethod()
     };
     // El mismo pedido conserva su identificador: reintentar después de perder la conexión no lo duplica.
-    const body = JSON.stringify(order.items);
+    const body = JSON.stringify([order.items, order.paymentMethod]);
     if (this.request?.body !== body) this.request = { key: crypto.randomUUID(), body };
     this.sending.set(true);
     this.error.set('');

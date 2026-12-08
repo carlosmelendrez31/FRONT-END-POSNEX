@@ -2,7 +2,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/api.config';
-import { CustomerOrder, GuestOrder, NewGuestOrder, OrderLink, PublicMenu } from './customer-orders.models';
+import {
+  CustomerOrder, GuestOrder, NewGuestOrder, OrderLink, PaymentSettings, PublicMenu, UpdatePaymentSettings
+} from './customer-orders.models';
 
 export type OrderAction = 'accept' | 'cancel' | 'complete';
 
@@ -20,6 +22,34 @@ export class CustomerOrdersApiService {
 
   track(token: string): Observable<GuestOrder> {
     return this.http.get<GuestOrder>(`${API_BASE_URL}/public/orders/${encodeURIComponent(token)}`);
+  }
+
+  /** El cliente sube la foto o el PDF de su transferencia. */
+  uploadReceipt(token: string, file: Blob, name: string): Observable<GuestOrder> {
+    const form = new FormData();
+    form.append('file', file, name);
+    return this.http.post<GuestOrder>(`${API_BASE_URL}/public/orders/${encodeURIComponent(token)}/payment-receipt`, form);
+  }
+
+  getPaymentSettings(businessId: string): Observable<PaymentSettings> {
+    return this.http.get<PaymentSettings>(`${this.business(businessId)}/payment-settings`);
+  }
+
+  updatePaymentSettings(businessId: string, settings: UpdatePaymentSettings): Observable<PaymentSettings> {
+    return this.http.put<PaymentSettings>(`${this.business(businessId)}/payment-settings`, settings);
+  }
+
+  /** El comprobante necesita la sesión del negocio, por eso se baja como archivo y no con un enlace directo. */
+  getReceipt(businessId: string, orderId: string): Observable<Blob> {
+    return this.http.get(`${this.business(businessId)}/customer-orders/${orderId}/payment-receipt`, { responseType: 'blob' });
+  }
+
+  confirmPayment(businessId: string, orderId: string): Observable<CustomerOrder> {
+    return this.http.post<CustomerOrder>(`${this.business(businessId)}/customer-orders/${orderId}/payment/confirm`, null);
+  }
+
+  rejectPayment(businessId: string, orderId: string, reason: string): Observable<CustomerOrder> {
+    return this.http.post<CustomerOrder>(`${this.business(businessId)}/customer-orders/${orderId}/payment/reject`, { reason });
   }
 
   getLink(businessId: string): Observable<OrderLink> {
