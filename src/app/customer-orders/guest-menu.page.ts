@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, map, of, Subscription, switchMap } from 'rxjs';
 import { AddressMapComponent, MapPoint } from './address-map.component';
 import { CustomerOrdersApiService, describeOrderError } from './customer-orders-api.service';
-import { MenuProduct, money, NewGuestOrder, PaymentMethod, PublicMenu } from './customer-orders.models';
+import { MenuProduct, money, NewGuestOrder, PaymentMethod, PublicMenu, Fulfillment } from './customer-orders.models';
 
 const GEOCODER = 'https://nominatim.openstreetmap.org';
 
@@ -52,6 +52,8 @@ export class GuestMenuPage {
   readonly mapMessage = signal('');
   readonly paymentMethod = signal<PaymentMethod>('cash');
   readonly acceptsTransfers = computed(() => this.menu()?.paymentMethods?.includes('transfer') ?? false);
+  readonly fulfillment = signal<Fulfillment>('delivery');
+  readonly acceptsPickup = computed(() => this.menu()?.fulfillmentMethods?.includes('pickup') ?? false);
 
   readonly form = inject(FormBuilder).nonNullable.group({
     customerName: ['', [Validators.required, Validators.maxLength(120)]],
@@ -89,6 +91,7 @@ export class GuestMenuPage {
       next: menu => {
         this.menu.set(menu);
         if (!menu.paymentMethods?.includes(this.paymentMethod())) this.paymentMethod.set('cash');
+        if (!menu.fulfillmentMethods?.includes(this.fulfillment())) this.fulfillment.set('delivery');
         // Al recargar tras un rechazo, el carrito se ajusta a lo que sigue disponible.
         this.cart.update(cart => new Map(menu.products
           .map(product => [product.id, Math.min(cart.get(product.id) ?? 0, product.maximumQuantity)] as const)
@@ -235,12 +238,17 @@ export class GuestMenuPage {
 
   send(): void {
     if (this.sending() || !this.lines().length) return;
-    this.form.markAllAsTouched();
-    if (this.form.invalid) { this.error.set('Revisa los datos marcados.'); return; }
+    const pickup = this.fulfillment() === 'pickup';
+    // Quien pasa a recoger solo deja nombre y teléfono.
+    const fields = pickup ? (['customerName', 'customerPhone', 'note'] as const) : null;
+    const controls = fields ? fields.map(name => this.form.controls[name]) : [this.form];
+    controls.forEach(control => control.markAllAsTouched());
+    if (controls.some(control => control.invalid)) { this.error.set('Revisa los datos marcados.'); return; }
     const value = this.form.getRawValue();
     const order: Omit<NewGuestOrder, 'clientRequestId'> = {
       customerName: value.customerName, customerPhone: value.customerPhone, note: value.note || null,
-      address: {
+      fulfillment: this.fulfillment(),
+      address: pickup ? null : {
         street: value.street, neighborhood: value.neighborhood || null, zipCode: value.zipCode, city: value.city,
         state: value.state, references: value.references || null,
         latitude: this.point()?.latitude ?? null, longitude: this.point()?.longitude ?? null
@@ -249,7 +257,7 @@ export class GuestMenuPage {
       paymentMethod: this.paymentMethod()
     };
     // El mismo pedido conserva su identificador: reintentar después de perder la conexión no lo duplica.
-    const body = JSON.stringify([order.items, order.paymentMethod]);
+    const body = JSON.stringify([order.items, order.paymentMethod, order.fulfillment]);
     if (this.request?.body !== body) this.request = { key: crypto.randomUUID(), body };
     this.sending.set(true);
     this.error.set('');

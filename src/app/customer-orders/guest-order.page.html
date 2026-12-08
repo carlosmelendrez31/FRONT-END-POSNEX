@@ -10,6 +10,10 @@
     <section class="card" aria-live="polite">
       <h2>{{ title() }}</h2>
       @if (order.status === 'pending') { <p class="hint">Esta página se actualiza sola.</p> }
+      @if (order.fulfillment === 'pickup' && order.pickupAddress && !finished()) {
+        <p class="pickup-note"><i class="pi pi-shopping-bag" aria-hidden="true"></i>
+          <span>Pasa a recogerlo en <strong>{{ order.pickupAddress }}</strong>. Menciona el pedido {{ order.folio.slice(-6).toUpperCase() }}.</span></p>
+      }
       @if (order.simulatedDelivery; as delivery) {
         <p class="simulation"><strong>Simulación.</strong> La entrega es una demostración: no se envió nada a Uber Direct.</p>
         <ol class="stages">
@@ -35,7 +39,7 @@
       @for (item of order.items; track item.productId) {
         <div class="line"><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></div>
       }
-      <div class="line total"><span>{{ order.payment?.method === 'transfer' ? 'Total por transferencia' : 'Total en efectivo' }}</span><span>{{ money(order.total) }}</span></div>
+      <div class="line total"><span>{{ order.payment?.method === 'transfer' ? 'Total por transferencia' : order.fulfillment === 'pickup' ? 'Total en efectivo al recoger' : 'Total en efectivo' }}</span><span>{{ money(order.total) }}</span></div>
       @if (order.address; as address) { <p class="hint">{{ addressLine(address) }}</p> }
     </section>
     <p class="hint center">Guarda esta página para volver a consultar tu pedido.</p>

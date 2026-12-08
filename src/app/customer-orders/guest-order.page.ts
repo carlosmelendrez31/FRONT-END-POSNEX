@@ -49,8 +49,10 @@ export class GuestOrderPage {
     switch (order?.status) {
       case 'pending': return `Esperando a que ${order.businessName} acepte tu pedido`;
       case 'cancelled': return `${order.businessName} no pudo atender tu pedido`;
-      case 'completed': return 'Pedido entregado';
-      default: return order?.simulatedDelivery ? STAGE_LABELS[order.simulatedDelivery.stage] : '';
+      case 'completed': return order.fulfillment === 'pickup' ? 'Ya recogiste tu pedido' : 'Pedido entregado';
+      default:
+        if (order?.fulfillment === 'pickup') return order.status === 'confirmed' ? `${order.businessName} ya está preparando tu pedido` : '';
+        return order?.simulatedDelivery ? STAGE_LABELS[order.simulatedDelivery.stage] : '';
     }
   });
   readonly home = computed<MapPoint | null>(() => {

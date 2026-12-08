@@ -19,8 +19,8 @@ export function isValidClabe(clabe: string): boolean {
   imports: [FormsModule],
   template: `
 <section class="panel settings-panel payments">
-  <h2><i class="pi pi-wallet" aria-hidden="true"></i> Cobros del pedido en línea</h2>
-  <p class="intro">Elige cómo te pueden pagar quienes piden desde tu link.</p>
+  <h2><i class="pi pi-wallet" aria-hidden="true"></i> Cobros y entregas del pedido en línea</h2>
+  <p class="intro">Elige cómo te pueden pagar y cómo reciben su pedido quienes piden desde tu link.</p>
 
   @if (loading()) {
     <p class="settings-status"><i class="pi pi-spin pi-spinner"></i> Cargando…</p>
@@ -56,11 +56,27 @@ export function isValidClabe(clabe: string): boolean {
         </div>
       }
 
+      <label class="method toggle pickup-toggle">
+        <span class="method-icon pickup" aria-hidden="true"><i class="pi pi-shopping-bag"></i></span>
+        <div><strong>Pasar a recoger</strong><small>El cliente elige recogerlo en tu negocio en lugar de pedir envío.</small></div>
+        <input type="checkbox" name="pickup" [(ngModel)]="form.acceptsPickup" role="switch">
+      </label>
+      @if (form.acceptsPickup) {
+        <div class="account">
+          <label>Dirección donde recogen
+            <input name="pickupAddress" [(ngModel)]="form.pickupAddress" maxlength="250" placeholder="Calle, número, colonia y ciudad"
+              [attr.aria-invalid]="pickupError() ? true : null">
+          </label>
+          @if (pickupError()) { <small class="field-error">{{ pickupError() }}</small> }
+          <p class="hint"><i class="pi pi-eye" aria-hidden="true"></i> Esta dirección sí aparece en tu menú.</p>
+        </div>
+      }
+
       @if (error()) { <p class="api-error" role="alert">{{ error() }}</p> }
-      @if (saved()) { <p class="settings-saved" role="status"><i class="pi pi-check-circle"></i> Guardado. Tu link ya muestra estas formas de pago.</p> }
+      @if (saved()) { <p class="settings-saved" role="status"><i class="pi pi-check-circle"></i> Guardado. Tu link ya muestra estas opciones.</p> }
       <div class="settings-actions">
         <button type="submit" class="button button-dark" [disabled]="saving()">
-          @if (saving()) { <i class="pi pi-spin pi-spinner"></i> Guardando… } @else { <i class="pi pi-save"></i> Guardar cobros }
+          @if (saving()) { <i class="pi pi-spin pi-spinner"></i> Guardando… } @else { <i class="pi pi-save"></i> Guardar }
         </button>
       </div>
     </form>
@@ -78,6 +94,8 @@ h2{display:flex;align-items:center;gap:8px;margin:0;font-size:16px}
 .method-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px}
 .method-icon.cash{background:#eef7f0;color:#2f7a4a}
 .method-icon.transfer{background:#eef2fb;color:#2f4f8f}
+.method-icon.pickup{background:#fdf3e4;color:#8a5a14}
+.pickup-toggle{margin-top:10px}
 .always{padding:3px 9px;border-radius:99px;background:#eef7f0;color:#2f7a4a;font-size:11px;font-weight:700}
 .toggle{cursor:pointer}
 .toggle input{flex:none;width:42px;height:24px;margin:0;appearance:none;border-radius:99px;background:#d9d4c9;position:relative;cursor:pointer;transition:background .15s}
@@ -109,7 +127,8 @@ export class PaymentSettingsComponent implements OnInit {
   readonly saved = signal(false);
   readonly error = signal('');
   readonly clabeError = signal('');
-  form = { acceptsTransfers: false, clabe: '', bank: '', holder: '' };
+  readonly pickupError = signal('');
+  form = { acceptsTransfers: false, clabe: '', bank: '', holder: '', acceptsPickup: false, pickupAddress: '' };
 
   ngOnInit(): void { this.load(); }
 
@@ -140,8 +159,14 @@ export class PaymentSettingsComponent implements OnInit {
       if (!this.checkClabe()) { this.form.acceptsTransfers = true; return; }
       if (!transferData.bank || !transferData.holder) { this.form.acceptsTransfers = true; this.error.set('Escribe el banco y el titular de la cuenta.'); return; }
     }
+    const pickupAddress = this.form.pickupAddress.trim();
+    this.pickupError.set(this.form.acceptsPickup && !pickupAddress ? 'Escribe la dirección donde pasan a recoger.' : '');
+    if (this.pickupError()) return;
     this.saving.set(true);
-    this.api.updatePaymentSettings(this.businessId(), { acceptsTransfers: this.form.acceptsTransfers, ...transferData })
+    this.api.updatePaymentSettings(this.businessId(), {
+      acceptsTransfers: this.form.acceptsTransfers, ...transferData,
+      acceptsPickup: this.form.acceptsPickup, pickupAddress: pickupAddress || null
+    })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: settings => { this.apply(settings); this.saving.set(false); this.saved.set(true); },
         error: error => { this.saving.set(false); this.error.set(describeOrderError(error, 'No se pudieron guardar los cobros.')); }
@@ -151,7 +176,11 @@ export class PaymentSettingsComponent implements OnInit {
   private apply(settings: PaymentSettings): void {
     this.settings.set(settings);
     const account = settings.transferAccount;
-    this.form = { acceptsTransfers: settings.acceptsTransfers, clabe: account?.clabe ?? '', bank: account?.bank ?? '', holder: account?.holder ?? '' };
+    this.form = {
+      acceptsTransfers: settings.acceptsTransfers, clabe: account?.clabe ?? '', bank: account?.bank ?? '', holder: account?.holder ?? '',
+      acceptsPickup: settings.acceptsPickup ?? false, pickupAddress: settings.pickupAddress ?? ''
+    };
     this.clabeError.set('');
+    this.pickupError.set('');
   }
 }

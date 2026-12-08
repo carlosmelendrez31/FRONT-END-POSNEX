@@ -19,7 +19,7 @@ import { PushNotificationsService } from './customer-orders/push-notifications.s
 export class AppComponent {
   collapsed=signal(false); mobileOpen=signal(false); online=computed(() => this.offline.online());
   restaurantMode=computed(()=>this.store.tenant().trade==='Restaurante');
-  isWelcome=computed(()=>!this.store.tenant().id||['/','/welcome','/new','/onboarding','/login','/businesses','/install'].includes(this.activePath())||/^\/(menu|pedido)\//.test(this.activePath()));
+  isWelcome=computed(()=>!this.store.tenant().id||['/','/welcome','/new','/onboarding','/login','/businesses','/install','/mesero'].includes(this.activePath())||/^\/(menu|pedido)\//.test(this.activePath()));
   links=computed(()=>this.restaurantMode()?[
     {path:'/restaurant/dashboard',label:'Dashboard',icon:'pi-home'},{path:'/restaurant/pos',label:'Punto de venta',icon:'pi-shopping-cart'},{path:'/restaurant/orders',label:'Pedidos',icon:'pi-receipt'},{path:'/customer-orders',label:'Pedidos en línea',icon:'pi-globe'},{path:'/restaurant/menu',label:'Menú',icon:'pi-book'},{path:'/restaurant/waiters',label:'Meseros',icon:'pi-users'},{path:'/customers',label:'Clientes',icon:'pi-user'},{path:'/reports',label:'Reportes',icon:'pi-chart-bar'},{path:'/settings',label:'Configuración',icon:'pi-cog'}
   ]:[

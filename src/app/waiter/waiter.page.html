@@ -1,0 +1,136 @@
+<main class="guest waiter">
+  <header class="guest-head">
+    <span class="guest-logo">{{ (session()?.businessName ?? 'P').slice(0, 1) }}</span>
+    <div class="who">
+      <h1>{{ session()?.businessName ?? 'Comandas' }}</h1>
+      <p>{{ session() ? 'Mesero: ' + session()!.waiterName : 'Cargando…' }}</p>
+    </div>
+    <button type="button" class="logout" (click)="logout()" aria-label="Salir"><i class="pi pi-sign-out" aria-hidden="true"></i> Salir</button>
+  </header>
+
+  @if (loadError()) {
+    <section class="card" role="alert">
+      <p class="guest-error">{{ loadError() }}</p>
+      <button type="button" class="secondary" (click)="reload()">Reintentar</button>
+    </section>
+  }
+
+  @if (draft(); as d) {
+    <!-- Comanda nueva o en edición -->
+    <button type="button" class="link" (click)="closeDraft()"><i class="pi pi-arrow-left" aria-hidden="true"></i> Volver a mis mesas</button>
+    <h2 class="draft-title">{{ d.order ? 'Comanda ' + d.order.tableName : 'Nueva comanda' }}
+      @if (d.order) { <small>{{ statusLabels[d.order.status] }} · #{{ short(d.order.folio) }}</small> }</h2>
+    @if (d.order && d.order.status !== 'pending') {
+      <p class="hint kitchen-hint"><i class="pi pi-info-circle" aria-hidden="true"></i> Ya está en cocina: puedes agregar platillos, pero no quitar los que ya pidieron.</p>
+    }
+
+    <section class="card" aria-labelledby="table-title">
+      <h2 id="table-title">Mesa</h2>
+      <div class="table-chips" role="radiogroup" aria-labelledby="table-title">
+        @for (table of tables; track table) {
+          <button type="button" role="radio" class="chip" [attr.aria-checked]="d.table === table" (click)="setTable(table)"
+            [class.taken]="busyTables().has(table) && d.order?.tableName !== table">{{ table }}</button>
+        }
+      </div>
+      <label>Otra mesa o nombre<input [ngModel]="tables.includes(d.table) ? '' : d.table" (ngModelChange)="setTable($event)" maxlength="40" placeholder="Terraza 2, Juan…"></label>
+      @if (busyTables().has(d.table) && d.order?.tableName !== d.table) {
+        <p class="hint">{{ d.table }} ya tiene una comanda abierta. Puedes mandar otra o agregar a la que ya está.</p>
+      }
+    </section>
+
+    <label class="menu-search"><i class="pi pi-search" aria-hidden="true"></i>
+      <input [(ngModel)]="query" (ngModelChange)="search.set($event)" placeholder="Buscar en el menú…" aria-label="Buscar en el menú"></label>
+
+    @for (category of categories(); track category.name) {
+      <section class="category" [attr.aria-label]="category.name">
+        <h2>{{ category.name }} <small>{{ category.products.length }}</small></h2>
+        <div class="shelf">
+          @for (item of category.products; track item.id) {
+            <article class="product">
+              <div class="product-photo">
+                @if (item.imageUrl) { <img [src]="item.imageUrl" [alt]="item.name" loading="lazy"> }
+                @else { <span aria-hidden="true">{{ item.name.slice(0, 1) }}</span> }
+                @if (quantity(item); as q) { <b class="in-cart" aria-hidden="true">{{ q }}</b> }
+              </div>
+              <div class="product-info"><strong>{{ item.name }}</strong><span>{{ money(item.price) }}</span></div>
+              @if (quantity(item); as q) {
+                <div class="stepper">
+                  <button type="button" (click)="change(item, -1)" [disabled]="q <= min(item)" [attr.aria-label]="'Quitar ' + item.name">−</button>
+                  <output>{{ q }}</output>
+                  <button type="button" (click)="change(item, 1)" [disabled]="q >= max(item)" [attr.aria-label]="'Agregar otro ' + item.name">+</button>
+                </div>
+              } @else {
+                <button type="button" class="add" (click)="change(item, 1)" [attr.aria-label]="'Agregar ' + item.name">
+                  <i class="pi pi-plus" aria-hidden="true"></i> Agregar
+                </button>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    } @empty { <p class="guest-empty">{{ menu().length ? 'Nada coincide con la búsqueda.' : 'Cargando menú…' }}</p> }
+
+    <section class="card summary">
+      <h2>Resumen</h2>
+      @for (line of lines(); track line.id) {
+        <div class="line"><span>{{ line.quantity }} × {{ line.name }}</span><span>{{ money(line.quantity * line.price) }}</span></div>
+      } @empty { <p class="hint">Toca <strong>Agregar</strong> en los platillos que pidió la mesa.</p> }
+      @if (lines().length) { <div class="line total"><span>Total</span><span>{{ money(total()) }}</span></div> }
+      <label>Nota para cocina (opcional)<textarea rows="2" maxlength="500" [ngModel]="d.note" (ngModelChange)="setNote($event)" placeholder="Sin cebolla, término medio…"></textarea></label>
+      @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+    </section>
+
+    <div class="cart-bar">
+      <button type="button" class="primary" (click)="send()" [disabled]="busy() === 'send' || !pieces() || !d.table.trim() || !changed()">
+        <span>{{ busy() === 'send' ? 'Enviando…' : d.order ? 'Guardar cambios' : 'Enviar a cocina' }}{{ pieces() ? ' (' + pieces() + ')' : '' }}</span>
+        <span>{{ money(total()) }}</span>
+      </button>
+    </div>
+  } @else {
+    <!-- Mis mesas -->
+    @if (notice()) { <p class="notice" role="status"><i class="pi pi-check-circle" aria-hidden="true"></i> {{ notice() }}</p> }
+    @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }
+    <button type="button" class="primary new" (click)="newComanda()"><span><i class="pi pi-plus" aria-hidden="true"></i> Nueva comanda</span><i class="pi pi-arrow-right" aria-hidden="true"></i></button>
+
+    <h2>Mesas abiertas <small class="count">{{ open().length }}</small></h2>
+    @for (order of open(); track order.id) {
+      <article class="card comanda" [class]="order.status">
+        <header>
+          <div><strong class="table">{{ order.tableName }}</strong><small>#{{ short(order.folio) }} · {{ hour(order.createdAt) }} · {{ pieceCount(order) }} {{ pieceCount(order) === 1 ? 'platillo' : 'platillos' }}</small></div>
+          <span class="state">{{ statusLabels[order.status] }}</span>
+        </header>
+        <ul>@for (item of order.items; track item.productId) { <li><span>{{ item.quantity }} × {{ item.productName }}</span><span>{{ money(item.lineTotal) }}</span></li> }</ul>
+        @if (order.kitchenNote) { <p class="note"><i class="pi pi-comment" aria-hidden="true"></i> {{ order.kitchenNote }}</p> }
+        <div class="line total"><span>Total</span><span>{{ money(order.total) }}</span></div>
+        <div class="actions">
+          <button type="button" class="add" (click)="editComanda(order)" [disabled]="!!busy()"><i class="pi pi-plus" aria-hidden="true"></i> Agregar o cambiar</button>
+          <button type="button" class="secondary" (click)="markServed(order)" [disabled]="!!busy()"><i class="pi pi-check" aria-hidden="true"></i> Servida</button>
+          @if (order.status !== 'ready') {
+            <button type="button" class="danger" [class.confirm]="confirmCancel() === order.id" (click)="cancel(order)" [disabled]="busy() === order.id">
+              {{ confirmCancel() === order.id ? '¿Seguro? Toca otra vez' : 'Cancelar' }}</button>
+          }
+        </div>
+      </article>
+    } @empty { <p class="hint empty">No tienes mesas abiertas. Toca <strong>Nueva comanda</strong> cuando llegue una mesa.</p> }
+
+    @if (served().length) {
+      <h2>Servidas, falta cobrar <small class="count">{{ served().length }}</small></h2>
+      @for (order of served(); track order.id) {
+        <article class="card comanda delivered compact">
+          <header><div><strong class="table">{{ order.tableName }}</strong><small>#{{ short(order.folio) }} · {{ hour(order.createdAt) }}</small></div>
+            <span class="state">{{ money(order.total) }}</span></header>
+          <p class="hint">El encargado la cobra en caja.</p>
+        </article>
+      }
+    }
+
+    @if (closed().length) {
+      <details class="closed">
+        <summary>Cerradas hoy ({{ closed().length }})</summary>
+        @for (order of closed(); track order.id) {
+          <div class="line"><span>{{ order.tableName }} · #{{ short(order.folio) }} · {{ statusLabels[order.status] }}</span><span>{{ money(order.total) }}</span></div>
+        }
+      </details>
+    }
+  }
+</main>

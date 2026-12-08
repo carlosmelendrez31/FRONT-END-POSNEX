@@ -1,5 +1,7 @@
 export type OrderStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 export type PaymentMethod = 'cash' | 'transfer';
+/** delivery: se lo llevan al cliente. pickup: el cliente pasa a recogerlo al negocio. */
+export type Fulfillment = 'delivery' | 'pickup';
 /** on_delivery: efectivo al recibir. Las demás son de transferencia. */
 export type PaymentStatus = 'on_delivery' | 'awaiting_proof' | 'in_review' | 'confirmed' | 'rejected';
 export interface TransferAccount { clabe: string; bank: string; holder: string; }
@@ -7,8 +9,14 @@ export interface OrderPayment {
   method: PaymentMethod; status: PaymentStatus; reference: string; transferTo: TransferAccount | null;
   rejectionReason: string | null; reviewedAt: string | null;
 }
-export interface PaymentSettings { acceptsTransfers: boolean; transferAccount: TransferAccount | null; }
-export interface UpdatePaymentSettings { acceptsTransfers: boolean; clabe: string; bank: string; holder: string; }
+export interface PaymentSettings {
+  acceptsTransfers: boolean; transferAccount: TransferAccount | null;
+  acceptsPickup?: boolean; pickupAddress?: string | null;
+}
+export interface UpdatePaymentSettings {
+  acceptsTransfers: boolean; clabe: string; bank: string; holder: string;
+  acceptsPickup?: boolean; pickupAddress?: string | null;
+}
 
 export type DeliveryStage = 'searching' | 'assigned' | 'on_the_way' | 'arriving' | 'delivered';
 
@@ -25,6 +33,9 @@ export interface PublicMenu {
   logoUrl: string | null; products: MenuProduct[];
   /** Las versiones anteriores de la API no lo mandan: solo efectivo. */
   paymentMethods?: PaymentMethod[];
+  /** Las versiones anteriores de la API no lo mandan: solo envío. */
+  fulfillmentMethods?: Fulfillment[];
+  pickupAddress?: string | null;
 }
 
 export interface CustomerAddress {
@@ -35,8 +46,9 @@ export interface CustomerAddress {
 export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; lineTotal: number; }
 
 export interface NewGuestOrder {
-  clientRequestId: string; customerName: string; customerPhone: string; address: CustomerAddress;
+  clientRequestId: string; customerName: string; customerPhone: string; address: CustomerAddress | null;
   note: string | null; items: { productId: string; quantity: number }[]; paymentMethod: PaymentMethod;
+  fulfillment: Fulfillment;
 }
 
 /** Lo que ve el cliente invitado. */
@@ -44,6 +56,7 @@ export interface GuestOrder {
   trackingToken: string; folio: string; businessName: string; status: OrderStatus; total: number;
   address: CustomerAddress | null; simulatedDelivery: SimulatedDelivery | null; items: OrderItem[]; createdAt: string;
   payment?: OrderPayment;
+  fulfillment?: Fulfillment; pickupAddress?: string | null;
 }
 
 /** Lo que ve el negocio. */
@@ -51,6 +64,7 @@ export interface CustomerOrder {
   id: string; folio: string; status: OrderStatus; total: number; customerName: string; customerPhone: string;
   address: CustomerAddress | null; note: string | null; simulatedDelivery: SimulatedDelivery | null;
   items: OrderItem[]; createdAt: string; acceptedAt: string | null; payment?: OrderPayment;
+  fulfillment?: Fulfillment;
 }
 
 export interface OrderLink { code: string | null; url: string | null; }

@@ -9,6 +9,8 @@ interface StoredSession {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
+  /** Cuenta de mesero: solo entra a /mesero. */
+  waiter?: boolean;
 }
 
 const SESSION_KEY = 'posnex:session';
@@ -25,6 +27,7 @@ export class AuthApiService {
   readonly accessToken = computed(() => this.session()?.accessToken ?? null);
   readonly email = computed(() => this.session()?.email ?? '');
   readonly isAuthenticated = computed(() => this.session() !== null);
+  readonly isWaiter = computed(() => this.session()?.waiter === true);
 
   constructor(private readonly http: HttpClient) {}
 
@@ -48,9 +51,15 @@ export class AuthApiService {
     const current = this.session();
     if (!current) return throwError(() => new Error('No hay sesión activa.'));
     return this.http.post<LoginResponse>(`${this.baseUrl}/refresh`, { refreshToken: current.refreshToken }).pipe(
-      tap(response => this.saveSession(current.email, response)),
+      tap(response => this.saveSession(current.email, response, current.waiter)),
       map(response => response.accessToken)
     );
+  }
+
+  /** Después de que la API confirma que la cuenta es de un mesero. */
+  markWaiter(): void {
+    const current = this.session();
+    if (current) this.store({ ...current, waiter: true });
   }
 
   logout(): void {
@@ -58,13 +67,17 @@ export class AuthApiService {
     try { sessionStorage.removeItem(SESSION_KEY); } catch { /* Storage is optional. */ }
   }
 
-  private saveSession(email: string, response: LoginResponse): void {
-    const session: StoredSession = {
+  private saveSession(email: string, response: LoginResponse, waiter?: boolean): void {
+    this.store({
       email,
       accessToken: response.accessToken,
       refreshToken: response.refreshToken,
-      expiresAt: Date.now() + response.expiresIn * 1000
-    };
+      expiresAt: Date.now() + response.expiresIn * 1000,
+      ...(waiter ? { waiter } : {})
+    });
+  }
+
+  private store(session: StoredSession): void {
     this.session.set(session);
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* Storage is optional. */ }
   }

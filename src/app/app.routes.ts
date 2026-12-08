@@ -11,15 +11,29 @@ import { BusinessesPage } from './pages/businesses.component';
 import { PosnexStore } from './core/posnex-store';
 import { AuthApiService } from './core/auth-api.service';
 
-const requireGuest: CanActivateFn = () =>
-  inject(AuthApiService).isAuthenticated() ? inject(Router).parseUrl('/businesses') : true;
+const requireGuest: CanActivateFn = () => {
+  const auth = inject(AuthApiService);
+  return !auth.isAuthenticated() ? true : inject(Router).parseUrl(auth.isWaiter() ? '/mesero' : '/businesses');
+};
 
-const requireAuth: CanActivateFn = () =>
-  inject(AuthApiService).isAuthenticated() ? true : inject(Router).parseUrl('/login');
+/** El mesero solo tiene su pantalla de comandas; el resto lo regresa ahí. */
+const requireAuth: CanActivateFn = () => {
+  const auth = inject(AuthApiService);
+  if (!auth.isAuthenticated()) return inject(Router).parseUrl('/login');
+  return auth.isWaiter() ? inject(Router).parseUrl('/mesero') : true;
+};
 
 const requireBusiness: CanActivateFn = () => {
-  if (!inject(AuthApiService).isAuthenticated()) return inject(Router).parseUrl('/login');
+  const auth = inject(AuthApiService);
+  if (!auth.isAuthenticated()) return inject(Router).parseUrl('/login');
+  if (auth.isWaiter()) return inject(Router).parseUrl('/mesero');
   return inject(PosnexStore).tenant().id ? true : inject(Router).parseUrl('/businesses');
+};
+
+const requireWaiter: CanActivateFn = () => {
+  const auth = inject(AuthApiService);
+  if (!auth.isAuthenticated()) return inject(Router).parseUrl('/login?mesero=1');
+  return auth.isWaiter() ? true : inject(Router).parseUrl('/businesses');
 };
 
 export const routes: Routes = [
@@ -29,6 +43,7 @@ export const routes: Routes = [
   { path: 'pedido/:token', loadComponent: () => import('./customer-orders/guest-order.page').then(m => m.GuestOrderPage), title: 'Tu pedido' },
   { path: 'customer-orders', loadComponent: () => import('./customer-orders/customer-orders.page').then(m => m.CustomerOrdersPage), canActivate: [requireBusiness] },
   { path: 'login', component: LoginPage, canActivate: [requireGuest] },
+  { path: 'mesero', loadComponent: () => import('./waiter/waiter.page').then(m => m.WaiterPage), canActivate: [requireWaiter], title: 'Comandas' },
   { path: 'businesses', component: BusinessesPage, canActivate: [requireAuth] },
   { path: 'new', component: WelcomePage, canActivate: [requireAuth] },
   { path: 'welcome', redirectTo: 'new' },

@@ -60,12 +60,28 @@
         <div class="line total"><span>Total</span><span>{{ money(total()) }}</span></div>
       </section>
 
+      @if (acceptsPickup()) {
+        <section class="card" aria-labelledby="how-title">
+          <h2 id="how-title">¿Cómo lo quieres?</h2>
+          <div class="pay-options" role="radiogroup" aria-labelledby="how-title">
+            <button type="button" role="radio" class="pay-option" [attr.aria-checked]="fulfillment() === 'delivery'" (click)="fulfillment.set('delivery')">
+              <i class="pi pi-truck" aria-hidden="true"></i>
+              <span><strong>Envío a domicilio</strong><small>Te lo llevamos a tu dirección.</small></span>
+            </button>
+            <button type="button" role="radio" class="pay-option" [attr.aria-checked]="fulfillment() === 'pickup'" (click)="fulfillment.set('pickup')">
+              <i class="pi pi-shopping-bag" aria-hidden="true"></i>
+              <span><strong>Pasar a recoger</strong><small>{{ menu.pickupAddress }}</small></span>
+            </button>
+          </div>
+        </section>
+      }
+
       <section class="card" aria-labelledby="pay-title">
         <h2 id="pay-title">¿Cómo vas a pagar?</h2>
         <div class="pay-options" role="radiogroup" aria-labelledby="pay-title">
           <button type="button" role="radio" class="pay-option" [attr.aria-checked]="paymentMethod() === 'cash'" (click)="paymentMethod.set('cash')">
             <i class="pi pi-money-bill" aria-hidden="true"></i>
-            <span><strong>Efectivo</strong><small>Pagas al recibir tu pedido.</small></span>
+            <span><strong>Efectivo</strong><small>{{ fulfillment() === 'pickup' ? 'Pagas al recoger tu pedido.' : 'Pagas al recibir tu pedido.' }}</small></span>
           </button>
           @if (acceptsTransfers()) {
             <button type="button" role="radio" class="pay-option" [attr.aria-checked]="paymentMethod() === 'transfer'" (click)="paymentMethod.set('transfer')">
@@ -77,11 +93,15 @@
       </section>
 
       <form class="card" [formGroup]="form" (ngSubmit)="send()" novalidate>
-        <h2>¿A dónde lo llevamos?</h2>
+        <h2>{{ fulfillment() === 'pickup' ? '¿A nombre de quién?' : '¿A dónde lo llevamos?' }}</h2>
         <label>Nombre<input formControlName="customerName" autocomplete="name" [attr.aria-invalid]="invalid('customerName')"></label>
         @if (invalid('customerName')) { <small class="field-error">Escribe tu nombre.</small> }
         <label>Teléfono<input formControlName="customerPhone" type="tel" autocomplete="tel" inputmode="tel" [attr.aria-invalid]="invalid('customerPhone')"></label>
         @if (invalid('customerPhone')) { <small class="field-error">Escribe un teléfono de 10 dígitos.</small> }
+        @if (fulfillment() === 'pickup') {
+          <p class="pickup-note"><i class="pi pi-shopping-bag" aria-hidden="true"></i>
+            <span>Lo recoges en <strong>{{ menu.pickupAddress }}</strong>. Al llegar, da tu nombre o el número de pedido.</span></p>
+        } @else {
         <button #mapSection type="button" class="secondary locate" (click)="useMyLocation()" [disabled]="locating()">
           <i class="pi pi-map-marker" aria-hidden="true"></i> {{ locating() ? 'Buscando tu ubicación...' : 'Usar mi ubicación' }}
         </button>
@@ -106,6 +126,7 @@
           <i class="pi pi-search" aria-hidden="true"></i> {{ searching() ? 'Buscando...' : 'Buscar mi dirección en el mapa' }}
         </button>
         <label>Referencias (opcional)<input formControlName="references" placeholder="Color de la casa, entre qué calles..."></label>
+        }
 
         <label>Nota para el negocio (opcional)<textarea formControlName="note" rows="2"></textarea></label>
         @if (error()) { <p class="guest-error" role="alert">{{ error() }}</p> }

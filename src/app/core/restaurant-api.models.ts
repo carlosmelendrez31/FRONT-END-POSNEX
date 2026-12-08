@@ -19,17 +19,41 @@ export interface WaiterResponse {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Con usuario el mesero entra a tomar comandas desde su teléfono. */
+  username?: string | null;
 }
 
 export interface CreateWaiterRequest {
   name: string;
   phone: string | null;
+  username?: string | null;
+  password?: string | null;
 }
 
 export interface UpdateWaiterRequest {
   name: string;
   phone: string | null;
   isActive: boolean;
+  username?: string | null;
+  /** Vacía conserva la contraseña actual. */
+  password?: string | null;
+}
+
+/** Mesero que entró con su cuenta. */
+export interface WaiterSession {
+  waiterId: string;
+  businessId: string;
+  waiterName: string;
+  businessName: string;
+  username: string | null;
+}
+
+/** Mesa, nota y platillos: igual al crear y al editar una comanda. */
+export interface SaveComandaRequest {
+  clientRequestId?: string;
+  tableName: string;
+  kitchenNote: string | null;
+  items: CreateRestaurantOrderItemRequest[];
 }
 
 export interface CreateRestaurantOrderItemRequest {

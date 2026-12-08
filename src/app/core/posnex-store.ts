@@ -58,6 +58,7 @@ export interface MenuItem {
   description: string;
   price: number;
   available: boolean;
+  imageUrl?: string | null;
 }
 
 export interface Waiter {
@@ -65,6 +66,8 @@ export interface Waiter {
   name: string;
   phone: string;
   active: boolean;
+  /** Usuario con el que entra a tomar comandas; vacío si no tiene acceso. */
+  username?: string;
 }
 
 export type OrderStatus =
